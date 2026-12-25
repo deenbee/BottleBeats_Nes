@@ -171,6 +171,10 @@ Set the `REGION` variable to `Ntsc`, `Pal` or `Dendy` to emulate each console.
 - Converter for Bottle Beats mini songs (`.btb`)
 - Editing the drum sounds on the console
 
+## Support the project
+
+If you enjoy Bottle Beats, you can support its development with a donation: [PayPal](https://www.paypal.com/paypalme/dnbstartrek).
+
 ## License
 
 [MIT](LICENSE) © Danubio Rodriguez
@@ -319,6 +323,10 @@ La variable `REGION` (`Ntsc`, `Pal` o `Dendy`) elige qué consola se emula.
 - Conversor de canciones de Bottle Beats mini (`.btb`)
 - Edición de los sonidos de batería en la consola
 - Prueba en una consola real
+
+### Colaborar
+
+Si te gusta Bottle Beats, puedes apoyar su desarrollo con una donación: [PayPal](https://www.paypal.com/paypalme/dnbstartrek).
 
 ### Licencia
 
