@@ -8,11 +8,12 @@
 ; ============================================================
 XS = $0600                 ; desplazamiento de cada tramo (con signo)
 NTS = $0640                ; valor de $2000 de cada tramo
-R_OBJ = 6                  ; 0-3 botellas, 4-5 arboles
+R_OBJ = 8                  ; 0-3 botellas, 4-5 arboles, 6-7 rivales
 R_CARY = 84                ; y de la pista a la altura del auto
 R_FAR = $1F                ; distancia de aparicion (byte alto)
 RK_GOLD = 3
 RK_TREE = 4
+RK_RIVAL = 5               ; 5 auto amarillo, 6 parlante, 7 auto verde
 
 .zeropage
 rmode:     .res 1          ; 1 = corriendo (pantalla completa)
@@ -53,12 +54,14 @@ r_tgap:    .res 1
 r_side:    .res 1
 r_new:     .res 1
 r_first:   .res 1
-r_k:       .res 6
-r_zl:      .res 6
-r_zh:      .res 6
-r_y:       .res 6
-r_lane:    .res 6
-r_done:    .res 6
+r_rgap:    .res 1
+r_beat:    .res 1
+r_k:       .res R_OBJ
+r_zl:      .res R_OBJ
+r_zh:      .res R_OBJ
+r_y:       .res R_OBJ
+r_lane:    .res R_OBJ
+r_done:    .res R_OBJ
 .sram
 r_bmag:    .res 2
 r_best:    .res 2
@@ -104,7 +107,7 @@ to_menu:
   rts
 
 race_start:
-  ldx #r_done+5-r_px
+  ldx #r_done+R_OBJ-1-r_px
   lda #0
 @c:
   sta r_px,x
@@ -126,6 +129,7 @@ race_start:
   sta r_gap
   lda #2
   sta r_tgap
+  sta r_rgap
   jsr race_dist
   jsr race_digits
   lda play
@@ -256,6 +260,8 @@ chr_set:
 
 ; vuelve a la pantalla de texto
 race_quit:
+  lda nmi_ready            ; el cuadro anterior tiene que haber salido
+  bne race_quit
   lda #0
   sta rmode
   sta $2001
@@ -282,7 +288,19 @@ race_quit:
 
 ; ------------------------------------------------------------
 ; Un cuadro de carrera (reemplaza al bucle normal)
+; Dibuja lo calculado, divide la pantalla y despues calcula el cuadro siguiente:
+; asi se aprovechan las lineas que sobran al final. El NMI puede llegar en medio.
 race_frame:
+  jsr race_sprites
+  jsr race_tables
+  lda r_first              ; el primer cuadro el video todavia esta apagado
+  bne @skip
+  jsr raster
+@skip:
+  lda #0
+  sta r_first
+  lda #1
+  sta nmi_ready
   jsr read_pad
   lda new
   and #B_ST
@@ -307,16 +325,6 @@ race_frame:
   jsr race_logic
   lda rmode
   beq race_hide            ; se acabo el tiempo
-  jsr race_sprites
-  jsr race_tables
-  lda r_first              ; el primer cuadro el video todavia esta apagado
-  bne @skip
-  jsr raster
-@skip:
-  lda #0
-  sta r_first
-  lda #1
-  sta nmi_ready
   jmp main
 race_hide:
   jsr oam_clear
@@ -726,7 +734,17 @@ race_logic:
   ldx #R_OBJ-1
 @o:
   lda r_k,x
-  beq @on
+  jeq @on
+  cmp #RK_RIVAL
+  bcc @still
+  tay                      ; los rivales tambien avanzan
+  lda r_zl,x
+  clc
+  adc r_rsp-RK_RIVAL,y
+  sta r_zl,x
+  bcc @still
+  inc r_zh,x
+@still:
   lda r_zl,x
   sec
   sbc rcam
@@ -768,15 +786,29 @@ race_logic:
   jmp @y
 @far:
   cmp #$F0                 ; ya paso
-  lda #255
-  bcs @y
+  bcs @gone
+  cmp #$28                 ; un rival que se escapo
+  bcs @lost
   lda #254                 ; todavia no se ve
+  bne @y
+@lost:
+  lda #0
+  sta r_k,x
+  beq @on
+@gone:
+  lda #255
 @y:
   sta r_y,x
   cmp #254
   beq @on
   cmp #R_CARY
-  bcc @on
+  bcs @near
+  cmp #72                  ; se volvio a adelantar: puede chocar de nuevo
+  bcs @on
+  lda #0
+  sta r_done,x
+  beq @on
+@near:
   lda r_done,x
   bne @passed
   inc r_done,x
@@ -789,7 +821,7 @@ race_logic:
   sta r_k,x
 @on:
   dex
-  bpl @o
+  jpl @o
 
   ; --- aparicion de botellas, con un sonido de la cancion si esta sonando
   lda r_gap
@@ -819,13 +851,31 @@ race_touch:
   clc
   adc #1
 @a:
-  cmp #18
+  sta tmp0
+  ldy #18                  ; ancho del choque
+  lda r_k,x
+  cmp #RK_RIVAL
+  bcc @w
+  ldy #22
+@w:
+  sty tmp1
+  lda tmp0
+  cmp tmp1
   bcs @miss
   lda r_k,x
   cmp #RK_GOLD
   beq @gold
   lda r_inv
   bne @x
+  lda r_k,x
+  cmp #RK_RIVAL
+  bcc @bottle
+  lda #20                  ; choque con un rival: sigue su camino y tu quedas atras
+  cmp r_sp
+  bcs @hit
+  sta r_sp
+  bcc @hit
+@bottle:
   lda #0                   ; choque: se rompe la botella y se pierde velocidad
   sta r_k,x
   sta r_turbo
@@ -833,6 +883,9 @@ race_touch:
   lsr a
   lsr a
   sta r_sp
+@hit:
+  lda #0
+  sta r_turbo
   lda #70
   sta r_inv
   lda #1
@@ -852,7 +905,10 @@ race_touch:
   lda r_k,x
   cmp #RK_GOLD
   beq @x
+  cmp #RK_RIVAL
   lda #1                   ; esquivada
+  bcc race_score
+  lda #5                   ; rival adelantado
 race_score:
   clc
   adc r_sclo
@@ -895,6 +951,10 @@ race_unit:
   beq @g
   dec r_gap
 @g:
+  dec r_rgap
+  bne @nr
+  jsr race_rival
+@nr:
   dec r_tgap
   bne @tr
   lda #4
@@ -1008,6 +1068,34 @@ race_unit:
   lda #50
   jmp race_score
 
+; un rival nuevo, si hay lugar
+race_rival:
+  lda #12
+  sta r_rgap
+  ldx #6
+  lda r_k,x
+  beq @put
+  inx
+  lda r_k,x
+  bne @x
+@put:
+  jsr random
+  jsr random
+  lda rng
+  and #3
+  tay
+  lda r_rkind,y
+  sta r_k,x
+  jsr random
+  lda rng
+  eor frame
+  and #7
+  tay
+  lda r_lanes,y
+  jmp race_put
+@x:
+  rts
+
 race_spawn:
   ldx #3
 @f:
@@ -1098,6 +1186,15 @@ race_best:
 
 ; ------------------------------------------------------------
 race_sprites:
+  ldx #0                   ; golpe del parlante: el primer paso de cada negra
+  lda play
+  beq @nb
+  lda vis_step
+  and #3
+  bne @nb
+  ldx #4
+@nb:
+  stx r_beat
   lda #0                   ; el resto de la lista se limpia al final
   sta oamx
   ; sprite 0: un punto escondido detras de la montana, en la linea 125
@@ -1272,6 +1369,20 @@ draw_obj:
   bne @sz
 @szok:
   sty rach
+  tay
+  lda r_k,x                ; clase de dibujo + tamano
+  tax
+  lda r_kcls-1,x
+  cpx #6
+  bne @ns
+  clc
+  adc r_beat
+@ns:
+  clc
+  adc rach
+  sta rach
+  tya
+  ldx rstl
   ; centro = 128 + carril(tramo) - XS(tramo), en 16 bits
   lsr a
   sta rt0
@@ -1327,11 +1438,7 @@ draw_obj:
   tax
   lda r_opal-1,x
   sta tmp3
-  lda r_botb,y
-  cpx #RK_TREE
-  bne @b
-  lda r_treeb,y
-@b:
+  lda r_objb,y
   sta tmp2
   ldx r_szr,y
   stx racl
@@ -1496,12 +1603,11 @@ r_gaps:    .byte 7, 6, 5, 5, 4, 4, 3, 3
 r_kinds:   .byte 1,2,1,2,1,2,1,2,1,2,1,2,1,2,3,3
 r_lanes:   .byte 0,1,2,3,4,1,2,3
 r_lanecar: .byte $D2, $E9, 0, 23, 46, 0, 0       ; posicion lateral de cada carril junto al auto
-r_opal:    .byte 2, 3, 1, 2
+r_opal:    .byte 2, 3, 1, 2, 1, 0, 2
+r_kcls:    .byte 0, 0, 0, 4, 8, 12, 8
+r_rsp:     .byte 44, 36, 40           ; el auto va a 63
+r_rkind:   .byte 5, 6, 7, 6
 r_szy:     .byte 14, 34, 62, 255
-r_szw:     .byte 1, 1, 2, 2
-r_szr:     .byte 1, 2, 3, 4
-r_szc:     .byte 4, 4, 8, 8
-r_szh:     .byte 8, 16, 24, 32
 gm_col:    .byte GRAY, WHITE, GRAY, WHITE, GRAY
 t_gmenu:   .byte "CHOOSE A GAME",0,"BOTTLE SHOOTER",0,"SHOOT TO THE BEAT",0
            .byte "BOTTLE RACER",0,"DODGE THE BOTTLES",0

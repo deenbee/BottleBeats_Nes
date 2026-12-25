@@ -17,7 +17,7 @@
 | <img src="docs/screenshots/note.png" width="384"><br>**TRK**: tracker view | <img src="docs/screenshots/syn.png" width="384"><br>**SYN**: 8 instruments |
 | <img src="docs/screenshots/song.png" width="384"><br>**SONG**: tempo, swing and pattern order | <img src="docs/screenshots/demo.png" width="384"><br>**DEMO**: built-in songs and controls |
 | <img src="docs/screenshots/game.png" width="384"><br>**GAME**: Bottle Shooter, bottles fall to the beat | <img src="docs/screenshots/mix.png" width="384"><br>**MIX**: volume, mute, solo and VU meters |
-| <img src="docs/screenshots/racer.png" width="384"><br>**GAME**: Bottle Racer, dodge the bottles | |
+| <img src="docs/screenshots/racer.png" width="384"><br>**GAME**: Bottle Racer, dodge bottles and pass rivals | |
 
 ## Features
 
@@ -126,6 +126,7 @@ A race in perspective, in the style of the 16-bit classics. Pick it in the GAME 
 
 - **Drive:** A accelerates, B brakes, left and right steer. Curves push the car outwards and the grass slows it down.
 - **Bottles:** dodging one gives 10 points. Hitting one costs most of your speed.
+- **Rivals:** yellow and green cars, and speakers on wheels that jump to the beat. Passing one gives 50 points; bumping into it slows you down.
 - **Gold bottle:** 100 points and 2.5 seconds of turbo.
 - **Checkpoints:** 500 points, more time and a new landscape. Each stage has tighter curves and more bottles.
 - **Finish:** the race ends when the clock reaches zero. The best score is saved.
@@ -274,6 +275,7 @@ Una carrera en perspectiva, al estilo de los clásicos de 16 bits. Elígelo en l
 
 - **Manejo:** A acelera, B frena, izquierda y derecha doblan. Las curvas empujan el auto hacia afuera y el pasto lo frena.
 - **Botellas:** esquivar una da 10 puntos. Chocarla te quita casi toda la velocidad.
+- **Rivales:** autos amarillos y verdes, y parlantes con ruedas que saltan al ritmo. Pasar a uno da 50 puntos; chocarlo te frena.
 - **Botella dorada:** 100 puntos y 2,5 segundos de turbo.
 - **Puntos de control:** 500 puntos, más tiempo y otro paisaje. Cada etapa tiene curvas más cerradas y más botellas.
 - **Final:** la carrera termina cuando el reloj llega a cero. El récord queda guardado.

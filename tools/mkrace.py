@@ -116,6 +116,84 @@ xxxxxx
  xxxx           """
 
 
+# rivales: mitad izquierda, la derecha se espeja. x oscuro, o carroceria, . blanco
+RIVAL = {
+    (24, 16): """    xxxxxxxx
+   xxooooooo
+   x........
+  xx........
+  x.........
+ xoooooooooo
+xooooooooooo
+xoxxxooooooo
+xoxxxoo.....
+xoooooo.xxxx
+xoooooo.....
+............
+....x.......
+xxxxx
+xxxx
+ xx""",
+    (16, 16): """  xxxxxx
+  xooooo
+ xx.....
+ x......
+ xoooooo
+xooooooo
+xoxxoo..
+xoxxoo.x
+xooooo..
+........
+xxx
+xxx""",
+    (16, 8): """   xxxxx
+   x....
+  xooooo
+  xoxoo.
+  xooooo
+  ......
+  xx
+  xx""",
+    (8, 8): """ xxx
+ x..
+xooo
+xoo.
+....
+xx""",
+}
+
+
+def rival(w, h):
+    rows = RIVAL[w, h].split("\n")
+    px = np.array([[" xo.".index(c) for c in r.ljust(w // 2)] for r in rows])
+    px = np.vstack([np.zeros((h - len(px), w // 2), int), px])   # apoyado abajo
+    return np.hstack([px, px[:, ::-1]])
+
+
+def speaker(w, h, loud=False):
+    """Parlante con ruedas: caja negra, tweeter y woofer. loud = el cono sale con el golpe."""
+    px = np.zeros((h, w), int)
+    m = 2 if w == 24 else 1
+    bw, bh = w - 2 * m, {24: 21, 16: 14}.get(w, 10 if h == 16 else 7)
+    top = h - bh - (3 if w == 24 else 2 if w == 16 else 1)
+    px[top:top + bh, m:m + bw] = 1
+    px[h - (h - top - bh):, m:m + bw] = 0
+    k = max(1, w // 6)                                      # ruedas
+    px[top + bh:, m:m + k] = px[top + bh:, w - m - k:w - m] = 1
+    px[top + bh - 1, m:m + bw] = 3                          # paragolpes
+    c = (w - 1) / 2
+    yy, xx = np.mgrid[0:h, 0:w]
+    for cy, r in ((top + bh * 0.20, w * 0.10), (top + bh * 0.62, w * 0.27)):
+        cy = round(cy * 2) / 2
+        d = np.hypot(xx - c, yy - cy)
+        px[d <= r + 0.5] = 3
+        px[d <= r - 0.6] = 2 if loud else 1
+        px[d <= r * 0.45] = 3 if loud else 2
+    if w == 24:
+        px[top + 1, [m + 1, w - m - 2]] = px[top + bh - 3, [m + 1, w - m - 2]] = 3
+    return px
+
+
 def cut(px):
     """Matriz a lista de tiles, por filas."""
     h, w = px.shape
@@ -161,6 +239,17 @@ def build():
         for w, h in sizes:
             base[n].append(len(sp))
             sp += cut(f(w, h))
+    small_ = [(8, 8), (16, 8), (16, 16), (24, 16)]
+    base["car2"] = []
+    for w, h in small_:
+        base["car2"].append(len(sp))
+        sp += cut(rival(w, h))
+    spk = [(8, 8), (8, 16), (16, 16), (24, 24)]
+    for n, loud in (("spk", False), ("loud", True)):
+        base[n] = []
+        for w, h in spk:
+            base[n].append(len(sp))
+            sp += cut(speaker(w, h, loud))
     assert len(sp) <= 256
     spr = b"".join(enc(t) for t in sp).ljust(4096, b"\0")
 
@@ -180,5 +269,10 @@ def build():
         r_lan=[f"r_off+{k * N}" for k in range(len(lanes))],
     )
     const = dict(R_N=N, R_CAR=base["car"])
-    small = dict(r_botb=base["bot"], r_treeb=base["tree"])
+    # por clase (botella, arbol, auto, parlante, parlante con golpe) y tamano
+    classes = [sizes, sizes, small_, spk, spk]
+    small = dict(r_objb=sum((base[n] for n in ("bot", "tree", "car2", "spk", "loud")), []),
+                 r_szw=[w // 8 for c in classes for w, h in c], r_szr=[h // 8 for c in classes for w, h in c],
+                 r_szc=[w // 2 for c in classes for w, h in c],
+                 r_szh=[h + (2 if i == 4 else 0) for i, c in enumerate(classes) for w, h in c])
     return bg, spr, t, words, const, small

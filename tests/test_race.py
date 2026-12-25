@@ -30,7 +30,7 @@ def put(n, kind, lane, z=900, slot=0):
 def rules():
     # manejo: acelera, frena, dobla y no se sale del limite
     n = race().read("modo", "rmode").key("A").wait(400)
-    n.poke("r_c", [0]).poke("r_ct", [0]).poke("r_cd", [200]).poke("r_gap", [250]).poke("r_k", [0] * 6)
+    n.poke("r_c", [0]).poke("r_ct", [0]).poke("r_cd", [200]).poke("r_gap", [250]).poke("r_rgap", [250]).poke("r_k", [0] * 8)
     n.poke("r_px", [0]).poke("r_sp", [63]).wait(30).read("v", "r_sp").read("recto", "r_px")
     n.key("AR").wait(20).read("der", "r_px").poke("r_px", [0]).key("AL").wait(20).read("izq", "r_px")
     n.key("AR").wait(150).read("lim", "r_px").read("pasto", "r_sp").key("B").wait(120).read("freno", "r_sp").run()
@@ -47,10 +47,11 @@ def rules():
     n = race().key("A").wait(5)
 
     def scene(name, kind, lane):
-        n.poke("r_k", [0] * 6).poke("r_gap", [250]).poke("r_c", [0]).poke("r_ct", [0]).poke("r_cd", [200])
+        fr = 24 if kind > 4 else 9                        # los rivales se acercan mas despacio
+        n.poke("r_k", [0] * 8).poke("r_gap", [250]).poke("r_rgap", [250]).poke("r_c", [0]).poke("r_ct", [0]).poke("r_cd", [200])
         n.poke("r_px", [0]).poke("r_sp", [60]).poke("r_inv", [0]).poke("r_turbo", [0])
         n.poke("r_sclo", [0]).poke("r_schi", [0]).poke("r_dist", [200, 1])
-        put(n, kind, lane).wait(9)
+        put(n, kind, lane).wait(fr)
         for v in ("r_sp", "r_inv", "r_turbo", "r_sclo", "r_k"):
             n.read(name + v, v)
 
@@ -58,6 +59,9 @@ def rules():
     scene("esquiva", 1, 0)
     scene("oro", 3, 2)
     scene("arbol", 4, 2)
+    scene("rival", 5, 2)
+    scene("parlante", 6, 2)
+    scene("adelanta", 7, 0)
     n.poke("r_dist", [1, 0]).poke("r_time", [20]).poke("r_sclo", [0]).wait(8)
     n.read("etapa", "r_stage").read("tiempo", "r_time").read("pal", "palcur").read("pts", "r_sclo")
     n.poke("r_px", [0]).poke("r_sp", [63]).poke("r_c", [10]).poke("r_ct", [10]).poke("r_cd", [200]).wait(20).read("curva", "r_px")
@@ -69,6 +73,9 @@ def rules():
     check("esquivar da puntos sin frenar", (g("esquiva", "r_sclo") >= 1, g("esquiva", "r_inv"), g("esquiva", "r_sp") >= 60), (True, 0, True))
     check("la dorada da turbo y puntos", (g("oro", "r_turbo") > 100, g("oro", "r_sclo") >= 10, g("oro", "r_sp") > 63), (True, True, True))
     check("los arboles no chocan", g("arbol", "r_inv"), 0)
+    for s in ("rival", "parlante"):
+        check(f"chocar un {s} frena y no lo elimina", (g(s, "r_sp") <= 28, g(s, "r_inv") > 50, g(s, "r_k") > 4), (True, True, True))
+    check("adelantar da 50 puntos", (g("adelanta", "r_sclo") >= 5, g("adelanta", "r_inv")), (True, 0))
     check("punto de control", (m["etapa"][0], m["tiempo"][0] in (61, 62), m["pal"][0], m["pts"][0] >= 50), (2, True, 2, True))
     assert 200 < m["curva"][0] < 250, m["curva"]
     print("ok la curva empuja hacia afuera")
@@ -90,10 +97,10 @@ def rules():
 
 def load():
     n = race(int(sys.argv[2]) if len(sys.argv) > 2 else 0).key("A").wait(60).miss(True)
-    for i in range(12):                                   # peor caso: 6 objetos grandes y curva maxima
+    for i in range(12):                                   # peor caso: 8 objetos grandes y curva maxima
         c = 15 if i % 2 else 241
-        for s in range(6):
-            put(n, 1 + s % 2 if s < 4 else 4, s if s < 4 else s + 1, 1100 + s * 40, s)
+        for s in range(8):
+            put(n, (1, 2, 1, 2, 4, 4, 6, 5 + s % 3)[s], (0, 1, 3, 4, 5, 6, 1, 3)[s], 1100 + s * 40, s)
         n.poke("r_c", [c]).poke("r_ct", [c]).poke("r_time", [50]).poke("r_sp", [40]).key("AR" if i % 2 else "AL").wait(70)
     n.miss(False).run()
     frames, full, a, b = n.raster
