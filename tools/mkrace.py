@@ -20,10 +20,13 @@ def road(kind):
     for y in range(112):
         w, d = width(y), np.abs(x)
         im[y][d < w] = 1
-        if y >= 14:
-            im[y][(d >= w) & (d < w + max(1.5, w * 0.10))] = 3 if kind == 0 else 2
-            if kind == 0:
-                im[y][d < max(0.6, w * 0.03)] = 2
+        # cerca del horizonte las franjas serian mas finas que un tramo: ahi las lineas son continuas
+        far = y < 26
+        im[y][(d >= w) & (d < w + max(1.5 if y >= 10 else 1, w * 0.10))] = 3 if kind == 0 and not far else 2
+        if y < 12:
+            im[y][128] = 2
+        elif far or kind == 0:
+            im[y][d < max(0.6, w * 0.03)] = 2
     return im
 
 
@@ -79,21 +82,24 @@ def tree(w, h):
             d = abs(x - c) / w
             if t > 0.86:
                 px[y][x] = 1 if d < 0.10 else 0
+            elif w == 8:                                    # lejos: un triangulo simple
+                if d < 0.10 + t * 0.42:
+                    px[y][x] = 1 if x > 4 else 2
             elif d < 0.08 + ((t * 3) % 1) * 0.22 + t * 0.22:
                 px[y][x] = 1 if x > c + w * 0.12 or (x + y) % 5 == 0 else 2
     return px
 
 
-CAR = """......xxxxxxxxxx
-.....xxooooooooo
-....xxoooooooooo
-....x...........
-...xx...........
-...x............
-..xx............
-..xooooooooooooo
-.xoooooooooooooo
-.xoxxxxxxxxxxxxx
+CAR = """      xxxxxxxxxx
+     xxooooooooo
+    xxoooooooooo
+    x...........
+   xx...........
+   x............
+  xx............
+  xooooooooooooo
+ xoooooooooooooo
+ xoxxxxxxxxxxxxx
 xoooooooooooooox
 xoxxxxoooooooooo
 xoxxxxooo.......
@@ -104,10 +110,10 @@ xooooooooooooooo
 ................
 .......xx.......
 ................
-......          
-......          
-......          
- ....           """
+xxxxxx          
+xxxxxx          
+xxxxxx          
+ xxxx           """
 
 
 def cut(px):
@@ -145,7 +151,7 @@ def build():
     sp.append(art([" xx..xx", " xx..xx", " ..xx..", " ..xx..", " xx..xx", " x", " x", " x"], m))                      # 12 bandera
     sp.append([[0] * 8] * 7 + [[3, 3, 3, 3, 0, 0, 0, 0]])                                                          # 13 sprite 0
     base = {}
-    car = np.array([[m.index(c) for c in r.ljust(16)] for r in CAR.split("\n")])
+    car = np.array([[m.index(c) for c in r.ljust(16)] for r in CAR.replace("*", "x").split("\n")])
     # en el auto: x negro->1, o rojo->2, . blanco/gris->3
     base["car"] = len(sp)
     sp += cut(np.select([car == 3, car == 2, car == 1], [1, 2, 3], 0))

@@ -73,3 +73,10 @@ Nes().press("D", "R", "A").wait(10).run(save="guardado")
 n = Nes().read("paso", P, 16).read("name", "s_name", 8).run(save="guardado")
 forget("guardado")
 check("guardado con bateria", (n.mem["paso"][1] & 2, n.mem["name"]), (2, b"TECHNO  "))
+
+# un estado guardado con otra version del ROM (otra firma) reinicia limpio y conserva la cancion
+n = Nes().press("D", "R", "A").press("S+L").wait(25).read("antes", "scr").poke("cury", [0, 0, 0, 0, 0, 3]).poke("SIG", [1, 2])
+n.wait(60).read("scr", "scr").read("cur", "cury", 7).read("paso", P, 16).read("sig", "SIG", 2).run()
+m = n.mem
+check("estado de otra version: reinicia", (m["antes"][0], m["scr"][0], sum(m["cur"]), m["paso"][1] & 2), (5, 0, 0, 2))
+check("firma repuesta", m["sig"][0] | m["sig"][1] << 8, SYM["BUILD"])

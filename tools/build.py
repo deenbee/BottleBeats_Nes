@@ -2,6 +2,7 @@
 import os
 import re
 import sys
+import zlib
 
 import numpy as np
 
@@ -172,7 +173,12 @@ def main():
     race = mkrace.build()
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
     with open(os.path.join(ROOT, "build", "gen.asm"), "w", newline="\n") as f:
-        f.write(gen(race))
+        text = gen(race)
+        # firma de la version: cambia con cualquier cambio de codigo, datos o graficos
+        src = sorted(x for x in os.listdir(os.path.join(ROOT, "src")) if x.endswith(".asm"))
+        crc = zlib.crc32((text + "".join(open(os.path.join(ROOT, "src", x), encoding="utf-8").read() for x in src)).encode())
+        crc = zlib.crc32(mkchr.build() + race[0] + race[1], crc)
+        f.write(text + f"BUILD = {crc & 0xFFFF or 1}\n")
     a = asm6502.assemble(os.path.join(ROOT, "src", "main.asm"))
     head = b"NES\x1a" + bytes([2, 2, 0x13, 0, 1]) + bytes(7)      # mapper 1, bateria, 8 KB de RAM
     rom = head + bytes(a.out) + mkchr.build() + race[0] + race[1]

@@ -184,6 +184,10 @@ start:
   sta $0700,x
   inx
   bne @clr
+  lda #<BUILD              ; firma de esta version (ver nmi)
+  sta SIG
+  lda #>BUILD
+  sta SIG+1
   lda #$F0
 @oam:
   sta OAM,x
@@ -2523,12 +2527,22 @@ s_demo:
 ; ------------------------------------------------------------
 ;  NMI: video primero, audio siempre
 ; ------------------------------------------------------------
+SIG = $06FE                ; lugar fijo en todas las versiones
 nmi:
   pha
   txa
   pha
   tya
   pha
+  lda SIG                  ; un estado guardado con otra version del ROM trae la memoria
+  cmp #<BUILD              ; ordenada de otra forma: arrancar de nuevo
+  bne @other
+  lda SIG+1
+  cmp #>BUILD
+  beq @same
+@other:
+  jmp reset
+@same:
   lda nmi_ready
   jeq @novid
   lda #0
