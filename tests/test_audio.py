@@ -1,5 +1,5 @@
 """Reproduce una demo entera en modo cancion y mide tempo, afinacion, balance y registros.
-Uso: python tests/test_audio.py 0..3 [salida.wav]"""
+Uso: python tests/test_audio.py 0..7 [salida.wav]"""
 import os
 import sys
 import wave
@@ -18,7 +18,7 @@ bars = len(song["order"])
 frames = int(bars * 16 * 901.5 / song["bpm"])
 
 n = Nes(apu=True)
-n.press("S+L").wait(25)                                   # pestana DEMO
+n.press("S+L").wait(25).press("S+L").wait(25)             # pestana DEMO
 n.press(*["D"] * i, "A", "A").wait(25)
 n.press("S+L").wait(25)                                   # pestana SONG
 t0 = n.t

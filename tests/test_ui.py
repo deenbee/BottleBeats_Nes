@@ -15,7 +15,7 @@ def check(name, got, want):
 
 # cancion vacia y edicion en SEQ
 n = Nes()
-n.press("S+L").wait(20).press("U", "A", "A").wait(20).press("S+R").wait(20)
+n.press("S+L").wait(20).press("S+L").wait(20).press("U", "A", "A").wait(20).press("S+R").wait(20).press("S+R").wait(20)
 n.read("vacio", P, 176).read("scr", "scr").read("oamhdr", "s_bpm")
 n.press("A", "R", "R", "A", "B+U").read("d1", P, 32)               # kick en 1 y 3, acento en 3
 n.press("A").read("d2", P, 32)                                      # quitar 3 borra su acento
@@ -34,7 +34,7 @@ check("patrones dan la vuelta", m["patw"][0], 31)
 
 # tracker, instrumentos, cancion
 n = Nes()
-n.press("S+L").wait(20).press("U", "A", "A").wait(20).press("S+R").wait(20).press("S+R").wait(20)
+n.press("S+L").wait(20).press("S+L").wait(20).press("U", "A", "A").wait(20).press("S+R").wait(20).press("S+R").wait(20).press("S+R").wait(20)
 n.press("A").read("n1", P + 32, 48).press("R", "B+U", "B+U").press("R", "B+U").press("R", "B+U", "B+U", "B+U")
 n.press("R", "B+U", "B+D", "B+D").read("n2", P + 32, 48)
 n.press("L", "L", "L", "L", "A").read("n3", P + 32, 1).press("A").read("n4", P + 32, 1)
@@ -56,7 +56,7 @@ check("orden y largo", (list(m["ord"]), m["len"][0]), ([1, 0, 8, 0], 3))
 
 # polirritmia: con 8 pasos el patron da la vuelta; tambien cambio de patron en vivo y parada en silencio
 n = Nes()
-n.press("S+L").wait(20).press("S+L").wait(20).press("D", "D", "D", "B+L").wait(5).press("S+R").wait(10).press("S+R").wait(20)
+n.press("S+L").wait(20).press("S+L").wait(20).press("S+L").wait(20).press("D", "D", "D", "B+L").wait(5).press("S+R").wait(20).press("S+R").wait(10).press("S+R").wait(20)
 n.press("T")
 for k in range(60):
     n.wait(3).read(f"s{k}", "vis_step")

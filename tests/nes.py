@@ -20,7 +20,7 @@ KEYS = dict(A="a", B="b", S="select", T="start", U="up", D="down", L="left", R="
 LUA = r"""
 local mem, dbg = emu.memType.nesMemory, emu.memType.nesDebug
 local EV, LAST, APU = {%(events)s}, %(last)d, %(apu)s
-local n, held, shown, late, latemax = 0, {}, false, 0, 0
+local n, held, late, latemax, watch, missed = 0, {}, 0, 0, false, 0
 local log = {}
 local function hex(s) return (s:gsub('.', function(c) return string.format('%%02x', c:byte()) end)) end
 emu.addEventCallback(function() emu.setInput(held, 0) end, emu.eventType.inputPolled)
@@ -30,6 +30,10 @@ emu.addMemoryCallback(function(a, v)
   if s < 241 and s >= 0 then late = late + 1 end
   if s > latemax then latemax = s end
 end, emu.callbackType.write, 0x2005, 0x2005)   -- ultimo paso del bloque de video
+-- cuadro perdido: el NMI llega y el bucle principal no termino
+emu.addMemoryCallback(function()
+  if watch and emu.read(%(ready)d, dbg) == 0 then missed = missed + 1 end
+end, emu.callbackType.exec, %(nmi)d, %(nmi)d)
 if APU then
   emu.addMemoryCallback(function(a, v) log[#log+1] = string.format('%%d %%x %%x', n, a, v) end,
     emu.callbackType.write, 0x4000, 0x4015)
@@ -39,6 +43,8 @@ emu.addEventCallback(function()
   local e = EV[n]
   if e then for _, x in ipairs(e) do
     if x[1] == 'k' then held = x[2]
+    elseif x[1] == 'm' then watch = x[2]
+    elseif x[1] == 'w' then for i, v in ipairs(x[3]) do emu.write(x[2] + i - 1, v, dbg) end
     elseif x[1] == 'r' then
       local t = {}
       for i = 0, x[4] - 1 do t[#t+1] = string.format('%%02x', emu.read(x[3] + i, dbg)) end
@@ -47,6 +53,7 @@ emu.addEventCallback(function()
   end end
   if n >= LAST then
     print('LATE ' .. late .. ' ' .. latemax)
+    print('MISS ' .. missed)
     for i = 1, #log, 400 do print('APU ' .. table.concat(log, ';', i, math.min(#log, i + 399))) end
     emu.stop(0)
   end
@@ -114,6 +121,19 @@ class Nes:
         self.t += 1
         return self
 
+    def poke(self, name, vals):
+        self._add("{'w',%d,{%s}}" % (SYM.get(name, name), ",".join(map(str, vals))))
+        return self
+
+    def key(self, keys):
+        """Deja pulsados esos botones hasta el proximo cambio."""
+        self._add("{'k',{" + ",".join(f"{KEYS[k]}=true" for k in keys) + "}}")
+        return self
+
+    def miss(self, on):
+        self._add("{'m',%s}" % ("true" if on else "false"))
+        return self
+
     def shot(self, path):
         self.names.append(path)
         self._add("{'s','%d'}" % (len(self.names) - 1))
@@ -129,7 +149,7 @@ class Nes:
         ev = ",".join(f"[{t}]={{{','.join(v)}}}" for t, v in self.ev.items())
         fd, p = tempfile.mkstemp(".lua", dir=d)
         with os.fdopen(fd, "w") as f:
-            f.write(LUA % dict(events=ev, last=self.t + 2, apu="true" if self.apu else "false"))
+            f.write(LUA % dict(events=ev, last=self.t + 2, ready=SYM["nmi_ready"], nmi=SYM["nmi"], apu="true" if self.apu else "false"))
         try:
             r = subprocess.run([os.path.join(d, "Mesen.exe"), "--testrunner", rom, p],
                                capture_output=True, text=True, timeout=45, cwd=d)
@@ -146,6 +166,8 @@ class Nes:
             elif k == "SHOT":
                 i, h = v.split()
                 open(self.names[int(i)], "wb").write(bytes.fromhex(h))
+            elif k == "MISS":
+                self.missed = int(v)
             elif k == "LATE":
                 self.late = tuple(map(int, v.split()))
             elif k == "APU":

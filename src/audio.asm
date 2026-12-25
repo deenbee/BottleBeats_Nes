@@ -130,6 +130,7 @@ do_step:
   eor #$FF
   and (aptr),y
   beq @nodr
+  inc g_trig               ; para el juego
   pha
   tya
   ora #16
@@ -359,6 +360,7 @@ trig:
   sta at1
   lda #6
   sta led+8,x
+  inc g_trig
   lda at0
   cmp #FX_RND
   bne @nr

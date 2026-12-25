@@ -28,7 +28,7 @@ FX_DTY = 6
 FX_RND = 7
 FX_CUT = 8
 
-NDEMOS = 4
+NDEMOS = 8                 ; mas de 8 no entra en la pantalla DEMO
 PATSIZE = 176
 
 .zeropage
@@ -118,8 +118,8 @@ led:       .res 11
 lb_hi:     .res 2
 lb_lo:     .res 2
 dirty:     .res 30
-curx:      .res 5
-cury:      .res 5
+curx:      .res 6
+cury:      .res 6
 last_note: .res 3
 last_inst: .res 3
 clip_ok:   .res 1
@@ -339,6 +339,7 @@ update:
   beq @same
   sta wasplay
   jsr head_dirty
+  jsr msg_dirty
 @same:
   ; en modo cancion la vista sigue al patron que suena
   lda play
@@ -358,6 +359,9 @@ update:
   beq @nostart
   jmp toggle_play
 @nostart:
+  lda scr
+  cmp #5
+  jeq u_game               ; el juego corre en todos los cuadros
   lda new
   bne @key
   rts
@@ -375,7 +379,7 @@ sel_combo:
   beq @1
   ldx scr
   inx
-  cpx #5
+  cpx #6
   bcc @setscr
   ldx #0
   beq @setscr
@@ -386,11 +390,12 @@ sel_combo:
   ldx scr
   dex
   bpl @setscr
-  ldx #4
+  ldx #5
 @setscr:
   stx scr
   lda #0
   sta confirm
+  sta scrx
   jmp all_dirty
 @2:
   lda play                 ; en modo cancion el patron lo elige la cancion
@@ -490,6 +495,9 @@ toggle_play:
   lda #0
   sta a_step
   lda scr
+  ldx #0
+  cmp #5                   ; en GAME suena la cancion desde el principio
+  beq @pos
   cmp #3
   beq @song
   lda cur_pat
@@ -1430,7 +1438,9 @@ build:
   jeq b_syn
   dex
   jeq b_song
-  jmp b_demo
+  dex
+  jeq b_demo
+  jmp b_game
 @seq:
   jmp b_seq
 
@@ -1447,7 +1457,6 @@ b_title:
   lda #GRAY
   sta col
   inx
-  inx
   lda #<t_pat
   sta sptr
   lda #>t_pat
@@ -1459,7 +1468,15 @@ b_title:
   jsr putpat
   inx
   lda s_bpm
-  jmp putdec
+  jsr putdec
+  inx
+  lda #<t_play
+  sta sptr
+  lda #>t_play
+  sta sptr+1
+  ldy play
+  jsr skipstr
+  jmp puts
 
 b_tabs:
   lda #1
@@ -1484,15 +1501,9 @@ b_tabs:
   jsr skipstr
   inc tmp2
   lda tmp2
-  cmp #5
+  cmp #6
   bcc @l
-  lda #WHITE
-  sta col
-  lda #25
-  jsr at_x
-  ldy play
-  jsr skipstr
-  jmp puts
+  rts
 
 b_help:
   lda #GRAY
@@ -2044,8 +2055,6 @@ b_demo:
   cmp #18
   bcs @info
   sbc #4                   ; C=0: resta 5
-  lsr a
-  bcs @x
   cmp #NDEMOS+1
   bcs @x
   tay
@@ -2153,7 +2162,9 @@ sprites:
   jeq s_syn
   dex
   jeq s_song
-  jmp s_demo
+  dex
+  jeq s_demo
+  jmp s_game
 
 s_seq:
   lda curx
@@ -2380,7 +2391,6 @@ s_demo:
   asl a
   asl a
   asl a
-  asl a
   clc
   adc #40
   sta tmp1
@@ -2444,7 +2454,8 @@ nmi:
   sta lb_hi+1
   sta $2006
   sta $2006
-  sta $2005
+  ldx scrx
+  stx $2005
   sta $2005
   lda #$88
   sta $2000
@@ -2464,6 +2475,7 @@ irq:
   rti
 
 .include "audio.asm"
+.include "game.asm"
 .include "data.asm"
 .include "../build/gen.asm"
 

@@ -3,7 +3,8 @@
 ; ============================================================
 palette:
   .byte $0F,$00,$16,$30, $0F,$00,$16,$30, $0F,$00,$16,$30, $0F,$00,$16,$30
-  .byte $0F,$1A,$2A,$2A, $0F,$28,$30,$28, $0F,$2A,$1A,$30, $0F,$16,$26,$16
+  ; sprites: 0 verde/hielo, 1 cursor/oro/pocion, 2 botella clasica, 3 vino/jarra
+  .byte $0F,$21,$30,$2A, $0F,$24,$30,$28, $0F,$2A,$1A,$30, $0F,$17,$30,$16
 magic:   .byte "BBN1"
 defnote: .byte 14, 26, 26
 bits:    .byte 1,2,4,8,16,32,64,128
@@ -38,8 +39,8 @@ syn_names:  .byte "ATTACK  DECAY   SUST    VOLUME  DUTY    SWEEP   VIBRAT  DETUN
 
 t_title: .byte "BOTTLE BEATS",0
 t_pat:   .byte "PAT ",0
-t_tabs:  .byte "SEQ",0,"NOTE",0,"SYN",0,"SONG",0,"DEMO",0
-         .byte "STOP",0,"PLAY",0,"SONG",0
+t_tabs:  .byte "SEQ",0,"NOTE",0,"SYN",0,"SONG",0,"DEMO",0,"GAME",0
+t_play:  .byte "STOP",0,"PLAY",0,"SONG",0
 t_steps: .byte "1   5   9   13",0
 t_mute:  .byte "MUTE",0
 t_help:  .byte "A:STEP  B+UP:ACCENT/NOTE",0
@@ -47,6 +48,7 @@ t_help:  .byte "A:STEP  B+UP:ACCENT/NOTE",0
          .byte "A:LISTEN  B+DPAD:EDIT",0
          .byte "B+DPAD:EDIT  A:END OF SONG",0
          .byte "A:LOAD",0
+         .byte "A:SHOOT  START:MUSIC",0
 t_trk:   .byte "   BASS     SYN1     SYN2",0
 t_f0:    .byte "NOTE",0,"INSTRUMENT 0-7",0
 t_fx:    .byte "NO EFFECT",0

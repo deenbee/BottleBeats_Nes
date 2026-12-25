@@ -82,6 +82,23 @@ def build():
         art(["", "", "  xxx", " xxxxx", " xxxxx", " xxxxx", "  xxx"]),                                        # 6 led
         art(["  xxxx", "  xxxx", "   oo", "   oo", "   oo", "  o..o", " o....o", " o.xo.o"]),                 # 7 botella alto
         art([" ox.o.o", " ox.o.o", " oxxx.o", " oxxx.o", " ox.o.o", " o.o..o", " o....o", " oooooo"]),        # 8 botella bajo
+        art(["   oo", "   xx", "   xx", "   xx", "   xx", "   xx", "  xxxx", " xxxxxx"]),                  # 9 vino
+        art([" xoxxxx", " xoxxxx", " oooooo", " oooooo", " xoxxxx", " xoxxxx", " xxxxxx", " xxxxxx"]),
+        art(["", "", "", "   oo", "   oo", "  oooo", "   oo", "   oo"]),                                        # 11 pocion
+        art(["  o..o", " o....o", "o.oo...o", "o.o....o", "o......o", "o......o", " o....o", "  oooo"]),
+        art(["", "  oooo", "   ..", "   ..", "  ....", " ......", " .o..o.", " ..oo.."]),                     # 13 hielo
+        art([" ..oo..", " .o..o.", " ......", " .o..o.", " ..oo..", " ..oo..", " .o..o.", "  ...."]),
+        art(["", "", "   oo", "   ..", "  ....", " ......", "......oo", "......o"]),                            # 15 jarra
+        art(["......o", "xxxxxxoo", "xxxxxx", "......", "......", "......", "......", " ...."]),
+        art(["   oo", "   oo", "   xx", "   xx", "   xx", "  xxxx", " xoxxxx", " xoxxxx"]),                      # 17 oro
+        art([" xoxxxx", " xxxxxx", " xoooox", " xoooox", " xxxxxx", " xxxxxx", " xxxxxx", "  xxxx"]),
+        art(["     x", "    x", "   o", "   oo", "   oo", "   oo", "  oooo", " o    o"]),                        # 19 bomba
+        art(["o      o", "o x  x o", "o x  x o", "o      o", "o  oo  o", "o o  o o", " o    o", "  oooo"]),
+        art(["", "", "", "", "   xxxxx", "  xxxxxx", " xxxxxxx", " xxxxxxx"]),                                  # 21 canon
+        art(["  oooo", "  oooo", "  xxxx", " xxxxxx", "xxxxxxxx", "xxxxxxxx", "xxxxxxxx", "xxxxxxxx"]),
+        art(["", "", "", "", "xxxxx", "xxxxxx", "xxxxxxx", "xxxxxxx"]),
+        art(["   oo", "   oo", "   xx", "   xx", "   xx", "   xx"]),                                             # 24 disparo
+        art(["", "", "   xx", "  xoo", "   xo"]),                                                                  # 25 chispa
     ]
     blank = [[0] * 8] * 8
     bg += [blank] * (256 - len(bg))

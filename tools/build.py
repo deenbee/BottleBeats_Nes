@@ -131,6 +131,8 @@ def gen():
     o += ["pat_lo:\n", byte_rows(p & 255 for p in pat), "pat_hi:\n", byte_rows(p >> 8 for p in pat)]
     o += ["multab:\n", byte_rows(max(round(a * b / 15), 1 if a and b else 0) for a in range(16) for b in range(16))]
     o += ["vibtab:\n", byte_rows(round(np.sin(2 * np.pi * p / 16) * d) for d in range(16) for p in range(16))]
+    sp = [round(256 * (0.45 + 0.125 * lv) * k) for k in (1, .75, .95, .9, .6, 1.7, 1.1) for lv in range(1, 11)]
+    o += ["speed_lo:\n", byte_rows(v & 255 for v in sp), "speed_hi:\n", byte_rows(v >> 8 for v in sp)]
     for i, m in enumerate(NOISE):
         o += [f"nm{i}:\n", byte_rows(sum(([v, p] for v, p in m), []) + [255])]
     for i, m in enumerate(TRI):
