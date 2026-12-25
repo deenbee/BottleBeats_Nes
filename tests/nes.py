@@ -23,11 +23,24 @@ local mem, dbg = emu.memType.nesMemory, emu.memType.nesDebug
 local EV, LAST, APU = {%(events)s}, %(last)d, %(apu)s
 local n, held, late, latemax, watch, missed = 0, {}, 0, 0, false, 0
 local log = {}
+local rfr, ri, frames, full, rmin, rmax = -1, 0, 0, 0, 1e9, 0
 local function hex(s) return (s:gsub('.', function(c) return string.format('%%02x', c:byte()) end)) end
 emu.addEventCallback(function() emu.setInput(held, 0) end, emu.eventType.inputPolled)
 emu.addMemoryCallback(function(a, v)
   if n < 8 then return end
-  local s = emu.getState()['ppu.scanline']
+  local st = emu.getState()
+  local s = st['ppu.scanline']
+  if emu.read(%(rmode)d, dbg) ~= 0 and s >= 0 and s < 241 then      -- division de pantalla de la carrera
+    if n ~= rfr then rfr, ri = n, 0; frames = frames + 1 end
+    if ri %% 4 == 2 then                                            -- desplazamiento fino, en el hblank
+      local p = s * 341 + st['ppu.cycle'] - (ri // 4) * 682
+      if p < rmin then rmin = p end
+      if p > rmax then rmax = p end
+    end
+    ri = ri + 1
+    if ri == 208 then full = full + 1 end
+    return
+  end
   if s < 241 and s >= 0 then late = late + 1 end
   if s > latemax then latemax = s end
 end, emu.callbackType.write, 0x2005, 0x2005)   -- ultimo paso del bloque de video
@@ -35,6 +48,18 @@ end, emu.callbackType.write, 0x2005, 0x2005)   -- ultimo paso del bloque de vide
 emu.addMemoryCallback(function()
   if watch and emu.read(%(ready)d, dbg) == 0 then missed = missed + 1 end
 end, emu.callbackType.exec, %(nmi)d, %(nmi)d)
+-- linea en que la carrera termina cada etapa del cuadro (la division empieza en la 125)
+local stages = {%(stages)s}
+local smax, scount, slate = {}, 0, 0
+for i, a in ipairs(stages) do
+  smax[i] = -99
+  emu.addMemoryCallback(function()
+    local s = emu.getState()['ppu.scanline']
+    if s > 235 then s = -5 end
+    if s > smax[i] then smax[i] = s end
+    if i == #stages and s > 123 then slate = slate + 1 end
+  end, emu.callbackType.exec, a, a)
+end
 if APU then
   emu.addMemoryCallback(function(a, v) log[#log+1] = string.format('%%d %%x %%x', n, a, v) end,
     emu.callbackType.write, 0x4000, 0x4015)
@@ -46,6 +71,11 @@ emu.addEventCallback(function()
     if x[1] == 'k' then held = x[2]
     elseif x[1] == 'm' then watch = x[2]
     elseif x[1] == 'w' then for i, v in ipairs(x[3]) do emu.write(x[2] + i - 1, v, dbg) end
+    elseif x[1] == 'p' then for i, v in ipairs(x[2]) do emu.write(i - 1, v, emu.memType.nesPaletteRam) end
+    elseif x[1] == 'q' then
+      local t = {}
+      for i = 0, 15 do t[#t+1] = string.format('%%02x', emu.read(i, emu.memType.nesPaletteRam)) end
+      print('READ ' .. x[2] .. ' ' .. table.concat(t))
     elseif x[1] == 'r' then
       local t = {}
       for i = 0, x[4] - 1 do t[#t+1] = string.format('%%02x', emu.read(x[3] + i, dbg)) end
@@ -55,6 +85,8 @@ emu.addEventCallback(function()
   if n >= LAST then
     print('LATE ' .. late .. ' ' .. latemax)
     print('MISS ' .. missed)
+    print('STAG ' .. table.concat(smax, ' ') .. ' ' .. slate)
+    print('RAST ' .. frames .. ' ' .. full .. ' ' .. rmin .. ' ' .. rmax)
     for i = 1, #log, 400 do print('APU ' .. table.concat(log, ';', i, math.min(#log, i + 399))) end
     emu.stop(0)
   end
@@ -128,6 +160,16 @@ class Nes:
         self._add("{'w',%d,{%s}}" % (SYM.get(name, name), ",".join(map(str, vals))))
         return self
 
+    def palette(self, vals):
+        """Pisa la paleta de fondo, como al cargar un estado guardado de otra version."""
+        self._add("{'p',{%s}}" % ",".join(map(str, vals)))
+        return self
+
+    def read_palette(self, name):
+        self._add("{'q','%s'}" % name)
+        self.t += 1
+        return self
+
     def key(self, keys):
         """Deja pulsados esos botones hasta el proximo cambio."""
         self._add("{'k',{" + ",".join(f"{KEYS[k]}=true" for k in keys) + "}}")
@@ -152,7 +194,8 @@ class Nes:
         ev = ",".join(f"[{t}]={{{','.join(v)}}}" for t, v in self.ev.items())
         fd, p = tempfile.mkstemp(".lua", dir=d)
         with os.fdopen(fd, "w") as f:
-            f.write(LUA % dict(events=ev, last=self.t + 2, ready=SYM["nmi_ready"], nmi=SYM["nmi"], apu="true" if self.apu else "false"))
+            f.write(LUA % dict(events=ev, last=self.t + 2, ready=SYM["nmi_ready"], nmi=SYM["nmi"], rmode=SYM["rmode"],
+                                stages=",".join(str(SYM[k]) for k in ("race_logic", "race_sprites", "race_tables", "raster")), apu="true" if self.apu else "false"))
         try:
             r = subprocess.run([os.path.join(d, "Mesen.exe"), "--testrunner", rom, p],
                                capture_output=True, text=True, timeout=45, cwd=d)
@@ -171,6 +214,10 @@ class Nes:
                 open(self.names[int(i)], "wb").write(bytes.fromhex(h))
             elif k == "MISS":
                 self.missed = int(v)
+            elif k == "STAG":
+                self.stages = tuple(map(int, v.split()))
+            elif k == "RAST":
+                self.raster = tuple(int(float(x)) for x in v.split())
             elif k == "LATE":
                 self.late = tuple(map(int, v.split()))
             elif k == "APU":

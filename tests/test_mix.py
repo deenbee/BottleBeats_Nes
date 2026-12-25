@@ -64,3 +64,14 @@ check("vumetros a cero al parar", sum(m["vf"]) + sum(m["pf"]), 0)
 check("vblank", n.late[0], 0)
 assert n.missed <= 4, n.missed
 print("ok sin perder cuadros")
+
+
+def palette():
+    """Una paleta ajena (estado guardado de una version anterior) se corrige sola en menos de un segundo."""
+    n = Nes().press("S+R", "S+R", "S+R").wait(30).read_palette("bien").palette([0x0F, 0x00, 0x16, 0x30] * 4)
+    n.read_palette("mal").wait(45).read_palette("luego").run()
+    assert n.mem["mal"] != n.mem["bien"] == n.mem["luego"], n.mem
+    print("ok la paleta se recupera")
+
+
+palette()

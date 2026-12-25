@@ -16,7 +16,8 @@
 | :---: | :---: |
 | <img src="docs/screenshots/note.png" width="384"><br>**TRK**: tracker view | <img src="docs/screenshots/syn.png" width="384"><br>**SYN**: 8 instruments |
 | <img src="docs/screenshots/song.png" width="384"><br>**SONG**: tempo, swing and pattern order | <img src="docs/screenshots/demo.png" width="384"><br>**DEMO**: built-in songs and controls |
-| <img src="docs/screenshots/game.png" width="384"><br>**GAME**: bottles fall to the beat | <img src="docs/screenshots/mix.png" width="384"><br>**MIX**: volume, mute, solo and VU meters |
+| <img src="docs/screenshots/game.png" width="384"><br>**GAME**: Bottle Shooter, bottles fall to the beat | <img src="docs/screenshots/mix.png" width="384"><br>**MIX**: volume, mute, solo and VU meters |
+| <img src="docs/screenshots/racer.png" width="384"><br>**GAME**: Bottle Racer, dodge the bottles | |
 
 ## Features
 
@@ -29,7 +30,7 @@
 - The song is saved automatically in battery-backed RAM (one song at a time)
 - Eight demos: Techno (130 BPM), Drum n Bass (174), Bottle Quest (150), Midnight Glass (112),
   Acid Bottle (138), Glass House (124), Cumbia 8 Bit (98) and Boss Breaker (168)
-- Bottle game: shoot the bottles that fall to the beat of your own song
+- Two games driven by your own song: Bottle Shooter and Bottle Racer
 
 ## Running it
 
@@ -44,9 +45,9 @@ At power-on the ROM measures the console and adjusts itself. The SONG tab shows 
 | 50 Hz clones (Dendy, PAL-N Family) | Correct | Within about 15 cents |
 | European PAL, 50 Hz | Correct | Notes correct, drums slightly lower |
 
-At 50 Hz, envelopes, effects and the bottle game run about 17% slower.
+At 50 Hz, envelopes, effects and both games run about 17% slower, including the clock in Bottle Racer.
 
-ROM format: mapper 1 (MMC1), 32 KB PRG, 8 KB CHR, 8 KB battery-backed RAM.
+ROM format: mapper 1 (MMC1), 32 KB PRG, 16 KB CHR, 8 KB battery-backed RAM.
 The tests power on with random memory and mapper state, as a console would.
 
 ## Controls
@@ -67,7 +68,7 @@ The tests power on with random memory and mapper state, as a console would.
 | MIX | Mute. B + A: solo. Left / right: volume | |
 | SONG | End the song at that position | Change the value (left/right: by 8) |
 | DEMO | Load (asks to confirm). **Replaces the song in memory** | |
-| GAME | Shoot. Hold to fire on every 8th note | |
+| GAME | Choose a game. Shooter: shoot, hold to fire on every 8th note. Racer: accelerate | Back to the menu. Racer: brake |
 
 ## Tracks
 
@@ -102,9 +103,9 @@ They can be muted. The volumes are saved with the song.
 | N | Random note, minor pentatonic | Y range from 0 to 7 |
 | C | Cut the note | Frames |
 
-## Bottle game
+## Bottle Shooter
 
-Press Start in the GAME tab: the sounds of the song drop the bottles. Move with left and right.
+Pick it in the GAME tab and press Start: the sounds of the song drop the bottles. Move with left and right.
 
 | Bottle | Points | |
 |---|---|---|
@@ -119,6 +120,19 @@ Press Start in the GAME tab: the sounds of the song drop the bottles. Move with 
 Every 5 hits in a row raise the multiplier, up to x8. A good bottle that reaches the floor breaks the combo.
 Bottles fall faster on each of the 10 levels. The best score is saved, and loading a demo does not erase it.
 
+## Bottle Racer
+
+A race in perspective, in the style of the 16-bit classics. Pick it in the GAME tab: the song starts and its sounds bring the bottles.
+
+- **Drive:** A accelerates, B brakes, left and right steer. Curves push the car outwards and the grass slows it down.
+- **Bottles:** dodging one gives 10 points. Hitting one costs most of your speed.
+- **Gold bottle:** 100 points and 2.5 seconds of turbo.
+- **Checkpoints:** 500 points, more time and a new landscape. Each stage has tighter curves and more bottles.
+- **Finish:** the race ends when the clock reaches zero. The best score is saved.
+- **Start** pauses the music. **Select + left / right** leaves the race.
+
+During the race the SMPL track plays on noise and triangle, because sample playback would disturb the road drawing.
+
 ## Building
 
 Requires Python 3. The assembler is included.
@@ -128,9 +142,9 @@ pip install -r requirements.txt
 python tools/build.py
 ```
 
-- `src/main.asm`: interface. `src/audio.asm`: sound engine. `src/game.asm`: game. `src/mixer.asm`: mixer. `src/data.asm`: text and tables
+- `src/main.asm`: interface. `src/audio.asm`: sound engine. `src/game.asm`: Bottle Shooter. `src/race.asm`: Bottle Racer. `src/mixer.asm`: mixer. `src/data.asm`: text and tables
 - `tools/songs.py`: the demos, as editable text
-- `tools/asm6502.py`: assembler. `tools/mkchr.py`: graphics
+- `tools/asm6502.py`: assembler. `tools/mkchr.py`, `tools/mkrace.py`: graphics
 
 ## Tests
 
@@ -143,10 +157,12 @@ python tests/test_mix.py
 python tests/test_region.py
 python tests/test_game.py
 python tests/test_game.py carga
+python tests/test_race.py
+python tests/test_race.py carga
 python tests/test_audio.py 0
 ```
 
-`carga` checks the game under maximum load. The number, 0 to 7, picks the demo.
+`carga` checks each game under maximum load. The number, 0 to 7, picks the demo.
 Set the `REGION` variable to `Ntsc`, `Pal` or `Dendy` to emulate each console.
 
 ## Not done yet
@@ -164,7 +180,7 @@ Set the `REGION` variable to `Ntsc`, `Pal` or `Dendy` to emulate each console.
 
 Secuenciador y tracker para NES, inspirado en Bottle Beats mini. Todo el sonido sale del chip original (2A03).
 
-- **ROM:** [`build/bottlebeats.nes`](build/bottlebeats.nes) (mapper 1 / MMC1, 32 KB PRG, 8 KB CHR, 8 KB de RAM con batería)
+- **ROM:** [`build/bottlebeats.nes`](build/bottlebeats.nes) (mapper 1 / MMC1, 32 KB PRG, 16 KB CHR, 8 KB de RAM con batería)
 - **Demos incluidas:** Techno (130 BPM), Drum n Bass (174), Bottle Quest (150), Midnight Glass (112),
   Acid Bottle (138), Glass House (124), Cumbia 8 Bit (98) y Boss Breaker (168)
 
@@ -178,7 +194,7 @@ Al encender, el ROM mide la consola y se ajusta solo. La pestaña SONG muestra e
 | Clones de 50 Hz (Dendy, Family PAL-N) | Correcto | A menos de unos 15 cents |
 | PAL europea, 50 Hz | Correcto | Notas correctas, batería un poco más grave |
 
-A 50 Hz, las envolventes, los efectos y el juego van cerca de un 17% más lentos.
+A 50 Hz, las envolventes, los efectos y los dos juegos van cerca de un 17% más lentos, incluido el reloj de Bottle Racer.
 
 ### Controles
 
@@ -198,7 +214,7 @@ A 50 Hz, las envolventes, los efectos y el juego van cerca de un 17% más lentos
 | MIX | Silenciar. B + A: solo. Izquierda / derecha: volumen | |
 | SONG | Terminar la canción en esa posición | Cambiar el valor (izquierda/derecha: de a 8) |
 | DEMO | Cargar (pide confirmar) | |
-| GAME | Disparar. Mantener para disparar en cada corchea | |
+| GAME | Elegir juego. Shooter: disparar, mantener para disparar en cada corchea. Racer: acelerar | Volver al menú. Racer: frenar |
 
 La canción se guarda sola en la RAM con batería. Hay **una** en memoria: cargar una demo la reemplaza.
 
@@ -235,9 +251,9 @@ Sí se pueden silenciar. Los volúmenes se guardan con la canción.
 | N | Nota al azar, pentatónica menor | Y rango de 0 a 7 |
 | C | Cortar la nota | Cuadros |
 
-### Juego de botellas
+### Bottle Shooter
 
-Pulsa Start en la pestaña GAME: los sonidos de la canción sueltan las botellas. Se mueve con izquierda y derecha.
+Elígelo en la pestaña GAME y pulsa Start: los sonidos de la canción sueltan las botellas. Se mueve con izquierda y derecha.
 
 | Botella | Puntos | |
 |---|---|---|
@@ -252,6 +268,19 @@ Pulsa Start en la pestaña GAME: los sonidos de la canción sueltan las botellas
 Cada 5 aciertos seguidos sube el multiplicador, hasta x8. Una botella buena que llega al piso corta el combo.
 En cada uno de los 10 niveles caen más rápido. El récord se guarda, y cargar una demo no lo borra.
 
+### Bottle Racer
+
+Una carrera en perspectiva, al estilo de los clásicos de 16 bits. Elígelo en la pestaña GAME: arranca la canción y sus sonidos traen las botellas.
+
+- **Manejo:** A acelera, B frena, izquierda y derecha doblan. Las curvas empujan el auto hacia afuera y el pasto lo frena.
+- **Botellas:** esquivar una da 10 puntos. Chocarla te quita casi toda la velocidad.
+- **Botella dorada:** 100 puntos y 2,5 segundos de turbo.
+- **Puntos de control:** 500 puntos, más tiempo y otro paisaje. Cada etapa tiene curvas más cerradas y más botellas.
+- **Final:** la carrera termina cuando el reloj llega a cero. El récord queda guardado.
+- **Start** pausa la música. **Select + izquierda / derecha** sale de la carrera.
+
+Durante la carrera, la pista SMPL suena con noise y triangle, porque los samples alterarían el dibujo de la ruta.
+
 ### Compilar
 
 Hace falta Python 3 con numpy:
@@ -261,9 +290,9 @@ pip install -r requirements.txt
 python tools/build.py
 ```
 
-- `src/main.asm`: interfaz. `src/audio.asm`: motor de audio. `src/game.asm`: juego. `src/mixer.asm`: mixer. `src/data.asm`: textos y tablas
+- `src/main.asm`: interfaz. `src/audio.asm`: motor de audio. `src/game.asm`: Bottle Shooter. `src/race.asm`: Bottle Racer. `src/mixer.asm`: mixer. `src/data.asm`: textos y tablas
 - `tools/songs.py`: las demos, en texto fácil de editar
-- `tools/asm6502.py`: ensamblador. `tools/mkchr.py`: gráficos
+- `tools/asm6502.py`: ensamblador. `tools/mkchr.py`, `tools/mkrace.py`: gráficos
 
 ### Pruebas
 
@@ -275,10 +304,12 @@ python tests/test_mix.py
 python tests/test_region.py
 python tests/test_game.py
 python tests/test_game.py carga
+python tests/test_race.py
+python tests/test_race.py carga
 python tests/test_audio.py 0
 ```
 
-`carga` prueba el juego con carga máxima. El número va de 0 a 7 y elige la demo.
+`carga` prueba cada juego con carga máxima. El número va de 0 a 7 y elige la demo.
 La variable `REGION` (`Ntsc`, `Pal` o `Dendy`) elige qué consola se emula.
 
 ### Pendiente

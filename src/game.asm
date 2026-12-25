@@ -588,6 +588,14 @@ bottles:
 ; ------------------------------------------------------------
 ; Texto
 b_game:
+  lda g_mode
+  bne @sh
+  jmp b_gmenu
+@sh:
+  cmp #3
+  bne @game
+  jmp b_result
+@game:
   lda dscan
   cmp #4
   beq @score
@@ -730,8 +738,15 @@ putscore:
 ; ------------------------------------------------------------
 ; Sprites
 s_game:
+  lda g_mode
+  bne @sh
+  jmp s_gmenu
+@sh:
+  cmp #1
+  bne @no
   lda g_on
   bne @on
+@no:
   rts
 @on:
   ; canon

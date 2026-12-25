@@ -10,6 +10,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import asm6502
 import mkchr
+import mkrace
 import songs
 
 CPU = 1789773
@@ -123,7 +124,8 @@ TRI = [  # Hz por cuadro
 ]
 
 
-def gen():
+def gen(race):
+    _, _, tables, words, const, small = race
     o = ["; generado por tools/build.py - no editar\n"]
     per = [min(2047, round(CPU / (16 * 440 * 2 ** ((36 + i - 69) / 12))) - 1) for i in range(76)]
     o += ["per_lo:\n", byte_rows(p & 255 for p in per), "per_hi:\n", byte_rows(p >> 8 for p in per)]
@@ -143,6 +145,11 @@ def gen():
     for n, k in (("nmac", len(NOISE)), ("tmac", len(TRI))):
         for part, c in (("lo", "<"), ("hi", ">")):
             o.append(f"{n}_{part}: .byte " + ", ".join(f"{c}{n[0]}m{i}" for i in range(k)) + "\n")
+    o += [f"{k} = {v}\n" for k, v in const.items()]
+    for k, v in {**tables, **small}.items():
+        o += [f"{k}:\n", byte_rows(v)]
+    for k, v in words.items():
+        o += [f"{k}_{part}: .byte " + ", ".join(f"{c}({e})" for e in v) + "\n" for part, c in (("lo", "<"), ("hi", ">"))]
     empty = dict(name="EMPTY", bpm=125, swing=0, inst=songs.TECHNO["inst"], patterns=[], order=[1])
     allsongs = [song_bytes(s) for s in songs.SONGS + [empty]]
     for part, c in (("lo", "<"), ("hi", ">")):
@@ -162,12 +169,13 @@ def gen():
 
 
 def main():
+    race = mkrace.build()
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
     with open(os.path.join(ROOT, "build", "gen.asm"), "w", newline="\n") as f:
-        f.write(gen())
+        f.write(gen(race))
     a = asm6502.assemble(os.path.join(ROOT, "src", "main.asm"))
-    head = b"NES\x1a" + bytes([2, 1, 0x13, 0, 1]) + bytes(7)      # mapper 1, bateria, 8 KB de RAM
-    rom = head + bytes(a.out) + mkchr.build()
+    head = b"NES\x1a" + bytes([2, 2, 0x13, 0, 1]) + bytes(7)      # mapper 1, bateria, 8 KB de RAM
+    rom = head + bytes(a.out) + mkchr.build() + race[0] + race[1]
     path = os.path.join(ROOT, "build", "bottlebeats.nes")
     open(path, "wb").write(rom)
     with open(os.path.join(ROOT, "build", "symbols.txt"), "w") as f:

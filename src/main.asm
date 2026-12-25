@@ -219,7 +219,9 @@ start:
   bne @nt
   jsr detect
   ; variables
+  jsr race_best
   lda #$FF
+  sta palq
   sta pv_req
   sta lasthi
   sta lasthi+1
@@ -330,8 +332,22 @@ count_frame:
 main:
   lda nmi_ready
   bne main
+  lda rmode
+  beq @text
+  jmp race_frame
+@text:
+  lda frame                ; refresca la paleta: un estado guardado puede traer otra
+  and #31
+  bne @np
+  lda palcur
+  sta palq
+@np:
   jsr read_pad
   jsr update
+  lda rmode                ; recien empieza la carrera
+  beq @spr
+  jmp main
+@spr:
   jsr sprites
   jsr draw_lines
   jsr vu_frame
@@ -427,7 +443,7 @@ update:
 @nostart:
   lda scr
   cmp #5
-  jeq u_game               ; el juego corre en todos los cuadros
+  jeq games                ; los juegos corren en todos los cuadros
   lda new
   bne @key
   rts
@@ -438,6 +454,22 @@ update:
   lda scr_lo,x
   pha
   rts                      ; salta a la pantalla
+
+games:
+  lda g_mode
+  bne @1
+  jmp u_gmenu
+@1:
+  cmp #3
+  bne @2
+  jmp u_result
+@2:
+  lda new
+  and #B_B
+  bne @menu
+  jmp u_game
+@menu:
+  jmp to_menu
 
 sel_combo:
   lda new
@@ -1586,6 +1618,11 @@ b_help:
   lda #>t_help
   sta sptr+1
   ldy scr
+  cpy #5
+  bne @h
+  ldx g_mode
+  ldy help_game,x
+@h:
   jsr skipstr
   lda #1
   jsr at_x
@@ -2208,16 +2245,7 @@ spr:
   rts
 
 sprites:
-  ldx #0
-  stx oamx
-  lda #$F0
-@h:
-  sta OAM,x
-  inx
-  inx
-  inx
-  inx
-  bne @h
+  jsr oam_clear
   ; botella: salta con cada negra
   lda #247
   sta tmp0
@@ -2507,6 +2535,27 @@ nmi:
   sta $2003
   lda #>OAM
   sta $4014
+  lda palq
+  bmi @nopal
+  asl a
+  asl a
+  asl a
+  asl a
+  tax
+  lda #$3F
+  sta $2006
+  lda #0
+  sta $2006
+  ldy #16
+@pl:
+  lda pal_sets,x
+  sta $2007
+  inx
+  dey
+  bne @pl
+  lda #$FF
+  sta palq
+@nopal:
   lda lb_hi
   beq @l2
   sta $2006
@@ -2616,6 +2665,7 @@ irq:
 
 .include "audio.asm"
 .include "game.asm"
+.include "race.asm"
 .include "mixer.asm"
 .include "data.asm"
 .include "../build/gen.asm"
@@ -2628,18 +2678,25 @@ reset:
   ldx #$FF
   txs
   stx $8000                ; reinicia el registro de desplazamiento
-  lda #%00010              ; 32 KB PRG, 8 KB CHR, espejo vertical
+  lda #%10010              ; 32 KB PRG, CHR en dos bancos de 4 KB, espejo vertical
   ldx #5
 @c:
   sta $8000
   lsr a
   dex
   bne @c
-  ldx #5                   ; A = 0: CHR banco 0
+  ldx #5                   ; A = 0: fondo banco 0
 @h:
   sta $A000
   dex
   bne @h
+  lda #1                   ; sprites banco 1
+  ldx #5
+@s:
+  sta $C000
+  lsr a
+  dex
+  bne @s
   ldx #5                   ; A = 0: PRG banco 0 y RAM habilitada
 @p:
   sta $E000

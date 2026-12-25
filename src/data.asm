@@ -49,8 +49,11 @@ t_help:  .byte "A:STEP  B+UP:ACCENT/NOTE",0
          .byte "A:LISTEN  B+DPAD:EDIT",0
          .byte "B+DPAD:EDIT  A:END OF SONG",0
          .byte "A:LOAD",0
-         .byte "A:SHOOT  START:MUSIC",0
+         .byte "A:SHOOT START:MUSIC B:MENU",0
          .byte "L/R:VOLUME A:MUTE B+A:SOLO",0
+         .byte "A:PLAY  UP/DOWN:CHOOSE",0
+         .byte "A:RACE AGAIN  B:MENU",0
+help_game: .byte 7,5,7,8
 t_trk:   .byte "   BASS     SYN1     SYN2",0
 t_f0:    .byte "NOTE",0,"INSTRUMENT 0-7",0
 t_fx:    .byte "NO EFFECT",0

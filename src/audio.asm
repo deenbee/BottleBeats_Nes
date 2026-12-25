@@ -235,6 +235,21 @@ do_preview:
 ; A = mascara de filas, at1 = mascara de acentos
 drum_hit:
   sta at0
+  lda rmode                ; en la carrera el DMC no se usa: SMPL suena con noise y triangle
+  beq @dm
+  lda at0
+  bpl @dm
+  and #$7F
+  ora #1
+  ldx at1
+  bpl @ds
+  eor #3                   ; con acento era el snare
+@ds:
+  sta at0
+  lda at1
+  ora #3
+  sta at1
+@dm:
   lda s_mix+1              ; snare en volumen 0: tampoco suena su golpe de triangle
   cmp #15
   bne @sn
