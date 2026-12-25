@@ -56,6 +56,10 @@ audio:
   jsr set_thr
   jsr do_step
 @idle:
+  lda dmc_t
+  beq @nd
+  dec dmc_t
+@nd:
   jsr do_preview
   jsr drums_out
   ldx #2
@@ -74,7 +78,7 @@ audio:
   bpl @ld
   rts
 
-; 901 = pasos/cuadro: BPM*4/60 / 60.0988 = BPM/901.5
+; pasos/cuadro = BPM*4/60 / fps = BPM / (fps*15): 901 a 60 Hz, 750 a 50 Hz
 ; El swing alarga los pasos impares (1,3,5...) y acorta los pares
 set_thr:
   lda s_swing
@@ -88,11 +92,11 @@ set_thr:
   bcs @short
   jmp set_thr0a
 @short:
-  lda #<901
+  lda base_lo
   sec
   sbc at0
   sta thr_lo
-  lda #>901
+  lda base_hi
   sbc #0
   sta thr_hi
   rts
@@ -104,11 +108,11 @@ set_thr0:
   asl a
   sta at0
 set_thr0a:
-  lda #<901
+  lda base_lo
   clc
   adc at0
   sta thr_lo
-  lda #>901
+  lda base_hi
   adc #0
   sta thr_hi
   rts
@@ -231,6 +235,14 @@ do_preview:
 ; A = mascara de filas, at1 = mascara de acentos
 drum_hit:
   sta at0
+  lda s_mix+1              ; snare en volumen 0: tampoco suena su golpe de triangle
+  cmp #15
+  bne @sn
+  lda at0
+  and #$FD
+  sta at0
+@sn:
+  lda at0
   ; leds
   ldx #7
 @ld:
@@ -255,6 +267,7 @@ drum_hit:
   bcs @tri
 @nf:
   ldy nz_idx,x
+  sty n_lane
   and at1
   beq @soft
   lda #0
@@ -289,6 +302,8 @@ drum_hit:
   sta tptr+1
   lda #0
   sta t_pos
+  lda tr_lane,x
+  sta t_lane
   lda #1
   sta t_on
 @dmc:
@@ -308,6 +323,8 @@ drum_hit:
   sta $4013
   lda #$1F
   sta $4015
+  lda #8
+  sta dmc_t
 @x:
   rts
 
@@ -415,9 +432,9 @@ trig:
   bne @x2
 @hard:
   ldy v_note,x
-  lda per_lo,y
+  lda PER_LO,y
   sta v_perl,x
-  lda per_hi,y
+  lda PER_HI,y
   sta v_perh,x
   lda #1
   sta v_stage,x
@@ -560,6 +577,16 @@ voice:
   ora at0
   tay
   lda multab,y
+  sta at0
+  lda s_mix+8,x            ; por el volumen del mixer
+  eor #15
+  asl a
+  asl a
+  asl a
+  asl a
+  ora at0
+  tay
+  lda multab,y
   sta v_vol,x
   ; --- barrido de duty
   ldy v_inst,x
@@ -608,9 +635,9 @@ voice:
 @a0:
 @noarp:
   ldy at0
-  lda per_lo,y
+  lda PER_LO,y
   sta tg_lo
-  lda per_hi,y
+  lda PER_HI,y
   sta tg_hi
   lda v_fx,x
   cmp #FX_SLD
@@ -747,8 +774,22 @@ drums_out:
 @one:
   lda #1
 @v:
+  sta at0                  ; volumen del mixer
+  sty n_pos
+  ldx n_lane
+  lda s_mix,x
+  eor #15
+  asl a
+  asl a
+  asl a
+  asl a
+  ora at0
+  tay
+  lda multab,y
+  sta n_vol
   ora #$30
   sta $400C
+  ldy n_pos
   iny
   lda (nptr),y
   sta $400E

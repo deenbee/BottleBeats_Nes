@@ -72,6 +72,11 @@ def build():
     for k in ("off", "offb", "on", "acc", "dim", "note"):
         bg += cell(k)
     bg.append([[0] * 8] * 3 + [[1] * 8] + [[0] * 8] * 4)          # linea
+    bar = lambda c: [[0] * 8] + [[c] * 6 + [0, 0]] * 6 + [[0] * 8]
+    bg += [bar(1), bar(2), bar(3)]                                            # 205 vumetro: apagado, encendido, pico
+    rail = [[0] * 8] * 3 + [[1] * 8] + [[0] * 8] * 4
+    knob = [[0] * 8] + [[0, 3, 3, 3, 3, 3, 0, 0]] * 5 + [[0] * 8] * 2
+    bg += [rail, knob]                                                        # 208 fader
     sp = [
         art([]),
         art(["xxxxxxxx", "x      x", "x      x", "x      x", "x      x", "x      x", "x      x", "x      x"]),   # 1 cursor alto

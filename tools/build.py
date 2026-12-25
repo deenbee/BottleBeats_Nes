@@ -127,6 +127,8 @@ def gen():
     o = ["; generado por tools/build.py - no editar\n"]
     per = [min(2047, round(CPU / (16 * 440 * 2 ** ((36 + i - 69) / 12))) - 1) for i in range(76)]
     o += ["per_lo:\n", byte_rows(p & 255 for p in per), "per_hi:\n", byte_rows(p >> 8 for p in per)]
+    pal = [min(2047, round(1662607 / (16 * 440 * 2 ** ((36 + i - 69) / 12))) - 1) for i in range(76)]
+    o += ["pal_lo:\n", byte_rows(p & 255 for p in pal), "pal_hi:\n", byte_rows(p >> 8 for p in pal)]
     pat = [0x6200 + 176 * i for i in range(32)]
     o += ["pat_lo:\n", byte_rows(p & 255 for p in pat), "pat_hi:\n", byte_rows(p >> 8 for p in pat)]
     o += ["multab:\n", byte_rows(max(round(a * b / 15), 1 if a and b else 0) for a in range(16) for b in range(16))]

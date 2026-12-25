@@ -2,7 +2,7 @@
 ;  Textos y tablas fijas
 ; ============================================================
 palette:
-  .byte $0F,$00,$16,$30, $0F,$00,$16,$30, $0F,$00,$16,$30, $0F,$00,$16,$30
+  .byte $0F,$00,$16,$30, $0F,$00,$2A,$30, $0F,$00,$28,$30, $0F,$00,$16,$30
   ; sprites: 0 verde/hielo, 1 cursor/oro/pocion, 2 botella clasica, 3 vino/jarra
   .byte $0F,$21,$30,$2A, $0F,$24,$30,$28, $0F,$2A,$1A,$30, $0F,$17,$30,$16
 magic:   .byte "BBN1"
@@ -11,8 +11,8 @@ bits:    .byte 1,2,4,8,16,32,64,128
 voff:    .byte 32,80,128          ; inicio de cada pista melodica en el patron
 lane_y:  .byte 5,7,9,11,13,15,17,19,22,24,26
 fld_x:   .byte 4,8,9,10,11
-scr_lo:  .byte <(u_seq-1), <(u_note-1), <(u_syn-1), <(u_song-1), <(u_demo-1)
-scr_hi:  .byte >(u_seq-1), >(u_note-1), >(u_syn-1), >(u_song-1), >(u_demo-1)
+scr_lo:  .byte <(u_seq-1), <(u_note-1), <(u_syn-1), <(u_song-1), <(u_demo-1), <(u_game-1), <(u_mix-1)
+scr_hi:  .byte >(u_seq-1), >(u_note-1), >(u_syn-1), >(u_song-1), >(u_demo-1), >(u_game-1), >(u_mix-1)
 imax:    .byte 15,15,15,15,3,15,15,15
 songp_lo: .byte <s_bpm, <s_swing, <s_len, <s_plen
 songp_hi: .byte >s_bpm, >s_swing, >s_len, >s_plen
@@ -25,6 +25,7 @@ nz_idx:  .byte 1,4,6,3,2,0
 ; prioridad del triangle: kick, snare, tom
 tr_bit:  .byte 1,2,32
 tr_idx:  .byte 0,1,2
+tr_lane: .byte 0,1,5
 
 ; envolventes: suma/resta por cuadro
 atk_rate: .byte 255,128,85,64,50,42,32,25,20,16,12,10,8,6,4,3
@@ -39,7 +40,7 @@ syn_names:  .byte "ATTACK  DECAY   SUST    VOLUME  DUTY    SWEEP   VIBRAT  DETUN
 
 t_title: .byte "BOTTLE BEATS",0
 t_pat:   .byte "PAT ",0
-t_tabs:  .byte "SEQ",0,"NOTE",0,"SYN",0,"SONG",0,"DEMO",0,"GAME",0
+t_tabs:  .byte "SEQ",0,"TRK",0,"SYN",0,"MIX",0,"SONG",0,"DEMO",0,"GAME",0
 t_play:  .byte "STOP",0,"PLAY",0,"SONG",0
 t_steps: .byte "1   5   9   13",0
 t_mute:  .byte "MUTE",0
@@ -49,6 +50,7 @@ t_help:  .byte "A:STEP  B+UP:ACCENT/NOTE",0
          .byte "B+DPAD:EDIT  A:END OF SONG",0
          .byte "A:LOAD",0
          .byte "A:SHOOT  START:MUSIC",0
+         .byte "L/R:VOLUME A:MUTE B+A:SOLO",0
 t_trk:   .byte "   BASS     SYN1     SYN2",0
 t_f0:    .byte "NOTE",0,"INSTRUMENT 0-7",0
 t_fx:    .byte "NO EFFECT",0
@@ -66,6 +68,9 @@ t_syn:   .byte "0=FAST  F=SLOW",0,"0=FAST  F=SLOW",0,"LEVEL AFTER DECAY",0
          .byte "DUTY CHANGE EVERY N FRAMES",0,"VIBRATO DEPTH",0,"FINE TUNE UP",0
 t_song:  .byte "BPM",0,"SWING",0,"LENGTH",0,"STEPS",0
 t_inpat: .byte "IN PAT ",0
+reg_lo:  .byte <901, <750, <750
+reg_hi:  .byte >901, >750, >750
+t_hz:    .byte "60 HZ",0,"50 HZ",0
 t_conf:  .byte "THE SONG IN MEMORY IS REPLACED",0
          .byte "SURE? PRESS A AGAIN",0
          .byte "LOADED! PRESS START TO PLAY",0

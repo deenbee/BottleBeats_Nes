@@ -1,5 +1,5 @@
 """Reproduce una demo entera en modo cancion y mide tempo, afinacion, balance y registros.
-Uso: python tests/test_audio.py 0..7 [salida.wav]"""
+Uso: python tests/test_audio.py 0..7 [salida.wav]    (variable REGION: Ntsc, Pal o Dendy)"""
 import os
 import sys
 import wave
@@ -9,13 +9,14 @@ import numpy as np
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)),
                 os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")]
 import songs
-from nes import ROM, Nes
+from nes import REGION, ROM, SYM, Nes
 
-FPS, CPU, FS = 60.0988, 1789773, 48000
+FPS, CPU = dict(Ntsc=(60.0988, 1789773), Pal=(50.007, 1662607), Dendy=(50.007, 1773448))[REGION]
+FS = 48000
 i = int(sys.argv[1])
 song = songs.SONGS[i]
 bars = len(song["order"])
-frames = int(bars * 16 * 901.5 / song["bpm"])
+frames = int(bars * 16 * FPS * 15 / song["bpm"])
 
 n = Nes(apu=True)
 n.press("S+L").wait(25).press("S+L").wait(25)             # pestana DEMO
@@ -25,11 +26,16 @@ t0 = n.t
 n.press("T")
 for f in range(0, frames + 60, 30):
     n.wait(29).read(f"p{n.t}", "vis_step", 3)
+n.read("reg", "region").read("lo", SYM["PER_LO"], 76).read("hi", SYM["PER_HI"], 76)
 n.read("play", "play").read("bpm", "s_bpm").read("name", "s_name", 8)
 n.run()
 assert n.mem["play"] == b"\x02" and n.mem["bpm"][0] == song["bpm"]
 assert n.mem["name"].decode().strip() == song["name"], n.mem["name"]
 
+assert n.mem["reg"][0] == ["Ntsc", "Pal", "Dendy"].index(REGION), n.mem["reg"]
+a4 = n.mem["lo"][33] | n.mem["hi"][33] << 8                # La 4 = 440 Hz
+cents = 1200 * np.log2(CPU / (16 * (a4 + 1)) / 440)
+assert abs(cents) < 20, cents
 # --- tempo y orden: posicion total segun el ROM contra la teorica
 pts = [(int(k[1:]), v) for k, v in n.mem.items() if k[0] == "p" and k[1:].isdigit()]
 xs, ys, wraps, prev = [], [], 0, -1
@@ -113,5 +119,5 @@ if len(sys.argv) > 2:
         h.setnchannels(1), h.setsampwidth(2), h.setframerate(FS)
         h.writeframes((np.clip(mix / np.abs(mix).max() * 0.9, -1, 1) * 32767).astype("<i2").tobytes())
 assert n.late[0] == 0, f"escrituras de video fuera de vblank: {n.late}"
-print(f"OK {song['name']:10} {bpm:.2f} BPM (pedido {song['bpm']}), {bars} compases + bucle, dB {db}, "
+print(f"OK {REGION} A4 {cents:+.0f} cents {song['name']:10} {bpm:.2f} BPM (pedido {song['bpm']}), {bars} compases + bucle, dB {db}, "
       f"pico {np.abs(mix).max():.2f}, vblank hasta linea {n.late[1]}")

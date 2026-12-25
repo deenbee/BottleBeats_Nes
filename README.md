@@ -14,9 +14,9 @@
 
 | | |
 | :---: | :---: |
-| <img src="docs/screenshots/note.png" width="384"><br>**NOTE**: tracker view | <img src="docs/screenshots/syn.png" width="384"><br>**SYN**: 8 instruments |
+| <img src="docs/screenshots/note.png" width="384"><br>**TRK**: tracker view | <img src="docs/screenshots/syn.png" width="384"><br>**SYN**: 8 instruments |
 | <img src="docs/screenshots/song.png" width="384"><br>**SONG**: tempo, swing and pattern order | <img src="docs/screenshots/demo.png" width="384"><br>**DEMO**: built-in songs and controls |
-| <img src="docs/screenshots/game.png" width="384"><br>**GAME**: bottles fall to the beat | |
+| <img src="docs/screenshots/game.png" width="384"><br>**GAME**: bottles fall to the beat | <img src="docs/screenshots/mix.png" width="384"><br>**MIX**: volume, mute, solo and VU meters |
 
 ## Features
 
@@ -24,6 +24,7 @@
 - 32 patterns, each 1 to 16 steps long, and songs of up to 128 positions
 - 8 editable instruments and 8 effects per step
 - 40 to 250 BPM, with swing
+- Mixer with volume, mute, solo and a VU meter with peak hold for each track
 - Live use: mute tracks and queue patterns while playing
 - The song is saved automatically in battery-backed RAM (one song at a time)
 - Eight demos: Techno (130 BPM), Drum n Bass (174), Bottle Quest (150), Midnight Glass (112),
@@ -33,15 +34,26 @@
 ## Running it
 
 Open `build/bottlebeats.nes` in an emulator. It is tested in Mesen 2 and starts and plays in FCEUX 2.6.6.
-It has **not been tested on a real console yet**. The tempo assumes an NTSC machine.
+It has **not been tested on a real console yet**.
+
+At power-on the ROM measures the console and adjusts itself. The SONG tab shows the result next to the BPM.
+
+| Console | Tempo | Tuning |
+|---|---|---|
+| NTSC, 60 Hz | Correct | Correct |
+| 50 Hz clones (Dendy, PAL-N Family) | Correct | Within about 15 cents |
+| European PAL, 50 Hz | Correct | Notes correct, drums slightly lower |
+
+At 50 Hz, envelopes, effects and the bottle game run about 17% slower.
 
 ROM format: mapper 1 (MMC1), 32 KB PRG, 8 KB CHR, 8 KB battery-backed RAM.
+The tests power on with random memory and mapper state, as a console would.
 
 ## Controls
 
 | Button | Action |
 |---|---|
-| Start | Play / stop. Plays the song in SONG and GAME, loops the pattern elsewhere |
+| Start | Play / stop. Plays the song in SONG, MIX and GAME, loops the pattern elsewhere |
 | Select + left / right | Change tab |
 | Select + up / down | Change pattern (A1 to D8). While looping, it starts when the current one ends |
 | Select + A | Mute the track |
@@ -50,8 +62,9 @@ ROM format: mapper 1 (MMC1), 32 KB PRG, 8 KB CHR, 8 KB battery-backed RAM.
 | Tab | A | B + D-pad |
 |---|---|---|
 | SEQ | Add or remove the step | Drums: accent. Melody: note (up/down) and octave (left/right) |
-| NOTE | Note, OFF, empty | Change note, instrument, effect or parameter |
+| TRK | Note, OFF, empty | Change note, instrument, effect or parameter |
 | SYN | Listen to the instrument | Change the value |
+| MIX | Mute. B + A: solo. Left / right: volume | |
 | SONG | End the song at that position | Change the value (left/right: by 8) |
 | DEMO | Load (asks to confirm). **Replaces the song in memory** | |
 | GAME | Shoot. Hold to fire on every 8th note | |
@@ -70,7 +83,13 @@ ROM format: mapper 1 (MMC1), 32 KB PRG, 8 KB CHR, 8 KB battery-backed RAM.
 When several rows share a channel, one wins. Noise: snare, clap, perc, open hat, closed hat, kick.
 Triangle: kick, snare, tom, then bass.
 
-## Effects (NOTE tab)
+## Mixer
+
+The meters show the level each track really gets from the chip: if the snare takes the noise channel, the hat does not light up.
+KICK, TOM, SMPL and BASS have no volume setting (shown as `-`), because the triangle and DMC channels do not have one.
+They can be muted. The volumes are saved with the song.
+
+## Effects (TRK tab)
 
 | | Effect | Parameter XY |
 |---|---|---|
@@ -109,7 +128,7 @@ pip install -r requirements.txt
 python tools/build.py
 ```
 
-- `src/main.asm`: interface. `src/audio.asm`: sound engine. `src/game.asm`: game. `src/data.asm`: text and tables
+- `src/main.asm`: interface. `src/audio.asm`: sound engine. `src/game.asm`: game. `src/mixer.asm`: mixer. `src/data.asm`: text and tables
 - `tools/songs.py`: the demos, as editable text
 - `tools/asm6502.py`: assembler. `tools/mkchr.py`: graphics
 
@@ -120,12 +139,15 @@ They use a temporary copy and leave your settings alone.
 
 ```
 python tests/test_ui.py
+python tests/test_mix.py
+python tests/test_region.py
 python tests/test_game.py
 python tests/test_game.py carga
 python tests/test_audio.py 0
 ```
 
 `carga` checks the game under maximum load. The number, 0 to 7, picks the demo.
+Set the `REGION` variable to `Ntsc`, `Pal` or `Dendy` to emulate each console.
 
 ## Not done yet
 
@@ -142,15 +164,27 @@ python tests/test_audio.py 0
 
 Secuenciador y tracker para NES, inspirado en Bottle Beats mini. Todo el sonido sale del chip original (2A03).
 
-- **ROM:** [`build/bottlebeats.nes`](build/bottlebeats.nes) (NTSC, mapper 1 / MMC1, 32 KB PRG, 8 KB CHR, 8 KB de RAM con batería)
+- **ROM:** [`build/bottlebeats.nes`](build/bottlebeats.nes) (mapper 1 / MMC1, 32 KB PRG, 8 KB CHR, 8 KB de RAM con batería)
 - **Demos incluidas:** Techno (130 BPM), Drum n Bass (174), Bottle Quest (150), Midnight Glass (112),
   Acid Bottle (138), Glass House (124), Cumbia 8 Bit (98) y Boss Breaker (168)
+
+### Consolas de 50 y 60 Hz
+
+Al encender, el ROM mide la consola y se ajusta solo. La pestaña SONG muestra el resultado junto al BPM.
+
+| Consola | Tempo | Afinación |
+|---|---|---|
+| NTSC, 60 Hz | Correcto | Correcta |
+| Clones de 50 Hz (Dendy, Family PAL-N) | Correcto | A menos de unos 15 cents |
+| PAL europea, 50 Hz | Correcto | Notas correctas, batería un poco más grave |
+
+A 50 Hz, las envolventes, los efectos y el juego van cerca de un 17% más lentos.
 
 ### Controles
 
 | Botón | Acción |
 |---|---|
-| Start | Play / stop. En SONG y GAME suena la canción; en el resto, el patrón en bucle |
+| Start | Play / stop. En SONG, MIX y GAME suena la canción; en el resto, el patrón en bucle |
 | Select + izquierda / derecha | Cambiar de pestaña |
 | Select + arriba / abajo | Cambiar de patrón (A1 a D8). Si está sonando, entra al terminar el actual |
 | Select + A | Silenciar la pista |
@@ -159,8 +193,9 @@ Secuenciador y tracker para NES, inspirado en Bottle Beats mini. Todo el sonido 
 | Pestaña | A | B + cruceta |
 |---|---|---|
 | SEQ | Poner o quitar el paso | Batería: acento. Melodía: nota (arriba/abajo) y octava (izquierda/derecha) |
-| NOTE | Nota, OFF, vacío | Cambiar nota, instrumento, efecto o parámetro |
+| TRK | Nota, OFF, vacío | Cambiar nota, instrumento, efecto o parámetro |
 | SYN | Escuchar el instrumento | Cambiar el valor |
+| MIX | Silenciar. B + A: solo. Izquierda / derecha: volumen | |
 | SONG | Terminar la canción en esa posición | Cambiar el valor (izquierda/derecha: de a 8) |
 | DEMO | Cargar (pide confirmar) | |
 | GAME | Disparar. Mantener para disparar en cada corchea | |
@@ -181,7 +216,13 @@ La canción se guarda sola en la RAM con batería. Hay **una** en memoria: carga
 Si coinciden varias filas en un canal gana una. Noise: snare, clap, perc, hat abierto, hat cerrado, kick.
 Triangle: kick, snare, tom y, por último, bajo.
 
-### Efectos (pestaña NOTE)
+### Mixer
+
+Los medidores muestran el nivel que cada pista recibe de verdad del chip: si el snare ocupa el canal noise, el hat no se enciende.
+KICK, TOM, SMPL y BASS no tienen volumen (aparecen con `-`), porque los canales triangle y DMC no lo permiten.
+Sí se pueden silenciar. Los volúmenes se guardan con la canción.
+
+### Efectos (pestaña TRK)
 
 | | Efecto | Parámetro XY |
 |---|---|---|
@@ -220,7 +261,7 @@ pip install -r requirements.txt
 python tools/build.py
 ```
 
-- `src/main.asm`: interfaz. `src/audio.asm`: motor de audio. `src/game.asm`: juego. `src/data.asm`: textos y tablas
+- `src/main.asm`: interfaz. `src/audio.asm`: motor de audio. `src/game.asm`: juego. `src/mixer.asm`: mixer. `src/data.asm`: textos y tablas
 - `tools/songs.py`: las demos, en texto fácil de editar
 - `tools/asm6502.py`: ensamblador. `tools/mkchr.py`: gráficos
 
@@ -230,12 +271,15 @@ Compila antes de probar. Necesitan Windows y `Mesen.exe` en esta carpeta (o su r
 
 ```
 python tests/test_ui.py
+python tests/test_mix.py
+python tests/test_region.py
 python tests/test_game.py
 python tests/test_game.py carga
 python tests/test_audio.py 0
 ```
 
 `carga` prueba el juego con carga máxima. El número va de 0 a 7 y elige la demo.
+La variable `REGION` (`Ntsc`, `Pal` o `Dendy`) elige qué consola se emula.
 
 ### Pendiente
 

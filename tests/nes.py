@@ -12,6 +12,7 @@ import uuid
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROM = os.path.join(ROOT, "build", "bottlebeats.nes")
 SYM = {}
+REGION = os.environ.get("REGION", "Ntsc")                 # Ntsc, Pal o Dendy (clon de 50 Hz)
 for _l in open(os.path.join(ROOT, "build", "symbols.txt")):
     _v, _k = _l.split()
     SYM[_k] = int(_v, 16)
@@ -62,8 +63,9 @@ end, emu.eventType.endFrame)
 
 
 def emulator():
-    """Copia portable de Mesen (se crea una sola vez) con un control conectado."""
-    d = os.path.join(tempfile.gettempdir(), "bottlebeats_mesen")
+    """Copia portable de Mesen (se crea una sola vez) con un control conectado.
+    La memoria y el mapper arrancan en estado aleatorio, como en una consola real."""
+    d = os.path.join(tempfile.gettempdir(), "bottlebeats_mesen_" + REGION.lower())
     exe = os.path.join(d, "Mesen.exe")
     if not os.path.exists(exe):
         os.makedirs(d, exist_ok=True)
@@ -71,7 +73,8 @@ def emulator():
     cfg = os.path.join(d, "settings.json")
     if not os.path.exists(cfg):
         with open(cfg, "w") as f:
-            f.write('{"Nes": {"Port1": {"Type": "NesController"}}}')
+            f.write('{"Nes": {"Region": "' + REGION + '", "Port1": {"Type": "NesController"}, "RamPowerOnState": "Random", '
+                    '"RandomizeMapperPowerOnState": true, "RandomizeCpuPpuAlignment": true}}')
     return d
 
 

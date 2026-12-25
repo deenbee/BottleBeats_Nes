@@ -72,6 +72,13 @@ n_pos:     .res 1
 n_att:     .res 1
 t_on:      .res 1
 t_pos:     .res 1
+n_lane:    .res 1          ; fila que ocupa cada canal, para los vumetros
+n_vol:     .res 1
+t_lane:    .res 1
+dmc_t:     .res 1
+region:    .res 1          ; 0 NTSC 60 Hz, 1 PAL 50 Hz, 2 clon de 50 Hz (Dendy / PAL-N)
+base_lo:   .res 1          ; cuadros por segundo x 15
+base_hi:   .res 1
 ; --- principal ---
 ptr:       .res 2
 sptr:      .res 2
@@ -117,15 +124,17 @@ lasthi:    .res 3
 led:       .res 11
 lb_hi:     .res 2
 lb_lo:     .res 2
-dirty:     .res 30
-curx:      .res 6
-cury:      .res 6
+dirty:     .res 32         ; 30 filas de texto y 2 de atributos
+curx:      .res 7
+cury:      .res 7
 last_note: .res 3
 last_inst: .res 3
 clip_ok:   .res 1
 
 LBUF = $0300               ; dos lineas de 32 tiles
 OAM = $0200
+PER_LO = $0500             ; periodos de nota para esta consola
+PER_HI = $0580
 
 .sram
 s_magic:   .res 4
@@ -136,7 +145,8 @@ s_pad:     .res 1
 s_name:    .res 8
 s_inst:    .res 64         ; 8 instrumentos x 8 parametros
 s_plen:    .res 32         ; pasos de cada patron
-           .res 16
+s_mix:     .res 11         ; atenuacion de cada pista, 0 = volumen maximo
+           .res 5
 s_order:   .res 128
 .org $6200
 s_pat:     .res 5632       ; 32 patrones x 176 bytes
@@ -207,6 +217,7 @@ start:
   bne @nt
   dey
   bne @nt
+  jsr detect
   ; variables
   lda #$FF
   sta pv_req
@@ -260,6 +271,60 @@ start:
   jmp main
 
 ; ------------------------------------------------------------
+; Mide cuanto dura un cuadro para saber que consola es
+detect:
+  jsr count_frame          ; sincroniza
+@again:
+  jsr count_frame
+  cpy #14                  ; leer $2002 justo al cambiar puede perder un cuadro
+  bcs @again
+  ldx #0
+  cpy #10                  ; vueltas/256: 9 NTSC, 10 PAL, 11 clon de 50 Hz
+  bcc @set
+  inx
+  cpy #11
+  bcc @set
+  inx
+@set:
+  stx region
+  lda reg_lo,x
+  sta base_lo
+  lda reg_hi,x
+  sta base_hi
+  ldy #75
+  cpx #1
+  beq @pal
+@nt:
+  lda per_lo,y
+  sta PER_LO,y
+  lda per_hi,y
+  sta PER_HI,y
+  dey
+  bpl @nt
+  rts
+@pal:                      ; la PAL europea tiene el reloj 7% mas lento
+  lda pal_lo,y
+  sta PER_LO,y
+  lda pal_hi,y
+  sta PER_HI,y
+  dey
+  bpl @pal
+  rts
+
+.align 64                  ; el bucle no debe cruzar de pagina: son 12 ciclos exactos
+count_frame:
+  ldx #0
+  ldy #0
+@w:
+  inx
+  bne @s
+  iny
+@s:
+  bit $2002
+  bpl @w
+  rts
+
+; ------------------------------------------------------------
 ;  Bucle principal
 ; ------------------------------------------------------------
 main:
@@ -269,6 +334,7 @@ main:
   jsr update
   jsr sprites
   jsr draw_lines
+  jsr vu_frame
   lda #1
   sta nmi_ready
   jmp main
@@ -377,20 +443,15 @@ sel_combo:
   lda new
   and #B_R
   beq @1
-  ldx scr
-  inx
-  cpx #6
-  bcc @setscr
-  ldx #0
-  beq @setscr
+  ldy scr
+  ldx tab_next,y
+  jmp @setscr
 @1:
   lda new
   and #B_L
   beq @2
-  ldx scr
-  dex
-  bpl @setscr
-  ldx #5
+  ldy scr
+  ldx tab_prev,y
 @setscr:
   stx scr
   lda #0
@@ -461,6 +522,9 @@ sel_combo:
 toggle_mute:
   lda scr
   beq @seq
+  ldx cury+6
+  cmp #6
+  beq @mx
   cmp #1
   bne @no
   lda curx+1               ; pantalla NOTE: pista de la columna
@@ -468,6 +532,7 @@ toggle_mute:
   jmp @mel
 @seq:
   ldx cury
+@mx:
   cpx #8
   bcs @m2
   lda bits,x
@@ -496,8 +561,8 @@ toggle_play:
   sta a_step
   lda scr
   ldx #0
-  cmp #5                   ; en GAME suena la cancion desde el principio
-  beq @pos
+  cmp #5                   ; en GAME y MIX suena la cancion desde el principio
+  bcs @pos
   cmp #3
   beq @song
   lda cur_pat
@@ -1223,7 +1288,7 @@ load_demo:
 
 ; --- marcas de redibujado -----------------------------------
 all_dirty:
-  ldx #29
+  ldx #31
   lda #1
 @l:
   sta dirty,x
@@ -1254,11 +1319,11 @@ draw_lines:
   lda #0
   sta line
 @next:
-  ldy #30
+  ldy #32
 @find:
   ldx dscan
   inx
-  cpx #30
+  cpx #32
   bcc @ok
   ldx #0
 @ok:
@@ -1426,6 +1491,8 @@ build:
   jeq b_tabs
   cmp #28
   jeq b_help
+  cmp #30
+  jcs b_attr
   cmp #4
   bcs @c
   rts
@@ -1440,7 +1507,9 @@ build:
   jeq b_song
   dex
   jeq b_demo
-  jmp b_game
+  dex
+  jeq b_game
+  jmp b_mix
 @seq:
   jmp b_seq
 
@@ -1485,11 +1554,14 @@ b_tabs:
   sta sptr
   lda #>t_tabs
   sta sptr+1
+  stx tmp3
   lda #0
   sta tmp2
 @l:
+  ldx tmp2
+  lda tab_ord,x
+  ldx tmp3
   ldy #GRAY
-  lda tmp2
   cmp scr
   bne @g
   ldy #RED
@@ -1497,11 +1569,12 @@ b_tabs:
   sty col
   jsr puts
   inx
+  stx tmp3
   ldy #1
   jsr skipstr
   inc tmp2
   lda tmp2
-  cmp #6
+  cmp #7
   bcc @l
   rts
 
@@ -1986,7 +2059,22 @@ b_song:
   beq @st
   ldy #0
   lda (sptr),y
-  jmp putdec
+  jsr putdec
+  lda tmp2
+  bne @x
+  lda #GRAY                ; junto al BPM: frecuencia detectada
+  sta col
+  inx
+  lda #<t_hz
+  sta sptr
+  lda #>t_hz
+  sta sptr+1
+  ldy region
+  beq @hz
+  ldy #1
+@hz:
+  jsr skipstr
+  jmp puts
 @st:
   ldy cur_pat
   lda (sptr),y
@@ -2131,7 +2219,7 @@ sprites:
   inx
   bne @h
   ; botella: salta con cada negra
-  lda #232
+  lda #247
   sta tmp0
   lda #6
   sta tmp1
@@ -2164,7 +2252,9 @@ sprites:
   jeq s_song
   dex
   jeq s_demo
-  jmp s_game
+  dex
+  jeq s_game
+  jmp spr_mix
 
 s_seq:
   lda curx
@@ -2412,7 +2502,7 @@ nmi:
   tya
   pha
   lda nmi_ready
-  beq @novid
+  jeq @novid
   lda #0
   sta $2003
   lda #>OAM
@@ -2449,7 +2539,57 @@ nmi:
   cpx #32
   bne @c2
 @done:
+  lda vq_n
+  beq @novu
+  ldx #0
+  ldy #0
+@vu:
+  lda vq_hi,y
+  sta $2006
+  lda vq_lo,y
+  sta $2006
+  lda VBUF+0,x
+  sta $2007
+  lda VBUF+1,x
+  sta $2007
+  lda VBUF+2,x
+  sta $2007
+  lda VBUF+3,x
+  sta $2007
+  lda VBUF+4,x
+  sta $2007
+  lda VBUF+5,x
+  sta $2007
+  lda VBUF+6,x
+  sta $2007
+  lda VBUF+7,x
+  sta $2007
+  lda VBUF+8,x
+  sta $2007
+  lda VBUF+9,x
+  sta $2007
+  lda VBUF+10,x
+  sta $2007
+  lda VBUF+11,x
+  sta $2007
+  lda VBUF+12,x
+  sta $2007
+  lda VBUF+13,x
+  sta $2007
+  lda VBUF+14,x
+  sta $2007
+  lda VBUF+15,x
+  sta $2007
+  txa
+  clc
+  adc #16
+  tax
+  iny
+  cpy vq_n
+  jne @vu
+@novu:
   lda #0
+  sta vq_n
   sta lb_hi
   sta lb_hi+1
   sta $2006
@@ -2476,6 +2616,7 @@ irq:
 
 .include "audio.asm"
 .include "game.asm"
+.include "mixer.asm"
 .include "data.asm"
 .include "../build/gen.asm"
 
