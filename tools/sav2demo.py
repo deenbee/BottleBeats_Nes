@@ -75,7 +75,7 @@ def convert(d):
     if out:
         notes.append("quedan afuera los patrones que no estan en SONG: " + " ".join(out))
 
-    # 16 instrumentos; las canciones anteriores a la 2.0 solo tienen los de la cabecera
+    # 16 instrumentos; las canciones anteriores a la 1.4 solo tienen los de la cabecera
     fab = factory()
     if d[IMAG:IMAG + 2] == b"16":
         inst = [bytes(d[INST16 + i * 8:INST16 + i * 8 + 8]) for i in range(16)]

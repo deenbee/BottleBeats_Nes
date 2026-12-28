@@ -275,7 +275,7 @@ start:
   bne @nosong
   dex
   bpl @mg
-  lda i_mag                ; guardada antes de la 2.0: 8 instrumentos y una pagina de bateria
+  lda i_mag                ; guardada antes de la 1.4: 8 instrumentos y una pagina de bateria
   cmp #'1'
   bne @in
   lda i_mag+1
@@ -3266,7 +3266,7 @@ far_combo:
 .include "splash.asm"
 .bank 1
 .include "race.asm"
-; Lo que se agrego en la 2.0 va detras de los records: las canciones viejas siguen valiendo
+; Lo que se agrego en la 1.4 va detras de los records: las canciones viejas siguen valiendo
 .sram
 .org $7910
 i_mag:     .res 2          ; "16": s_inst vale
