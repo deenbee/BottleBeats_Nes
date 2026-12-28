@@ -17,7 +17,7 @@ B_R = $01
 
 ; colores de texto (desplazamiento de tile)
 WHITE = 0
-GRAY = 64
+GRAY = 64                  ; azul petroleo: solo lo vacio o apagado; el resto de los textos va en blanco
 RED = 128
 
 ; efectos
@@ -1857,7 +1857,7 @@ b_title:
   lda #>t_title
   sta sptr+1
   jsr puts
-  lda #GRAY
+  lda #WHITE
   sta col
   inx
   lda #<t_pat
@@ -1899,7 +1899,7 @@ b_tabs:
   ldx tmp2
   lda tab_ord,x
   ldx tmp3
-  ldy #GRAY
+  ldy #WHITE
   cmp scr
   bne @g
   ldy #RED
@@ -1917,7 +1917,7 @@ b_tabs:
   rts
 
 b_help:
-  lda #GRAY
+  lda #WHITE
   sta col
   lda #<t_help
   sta sptr
@@ -1943,7 +1943,7 @@ b_seq:
   lda dscan
   cmp #3
   bne @lanes
-  lda #GRAY
+  lda #WHITE
   sta col
   lda #8
   jsr at_x
@@ -2082,7 +2082,7 @@ b_seq:
   rts
 
 page_tag:                  ; pagina de bateria
-  lda #GRAY
+  lda #WHITE
   sta col
   lda #2
   jsr at_x
@@ -2367,7 +2367,7 @@ b_syn:
   lda dscan
   cmp #6
   bne @1
-  lda #GRAY
+  lda #WHITE
   sta col
   lda #1
   jsr at_x
@@ -2479,8 +2479,8 @@ b_song:
   lda (sptr),y
   jsr putdec
   lda tmp2
-  bne @x
-  lda #GRAY                ; junto al BPM: frecuencia detectada
+  jne @x
+  lda #WHITE                ; junto al BPM: frecuencia detectada
   sta col
   inx
   lda #<t_hz
@@ -2497,7 +2497,7 @@ b_song:
   ldy cur_pat
   lda (sptr),y
   jsr putdec
-  lda #GRAY
+  lda #WHITE
   sta col
   inx
   lda #<t_inpat
@@ -2515,7 +2515,12 @@ b_song:
   asl a
   asl a
   sta tmp2                 ; primera posicion de la fila
+  tay                      ; numero de posicion: apagado despues del final
+  lda #WHITE
+  cpy s_len
+  bcc @num
   lda #GRAY
+@num:
   sta col
   lda #1
   jsr at_x
@@ -2578,7 +2583,7 @@ b_demo:
   jsr at_x
   jmp puts
 @page:
-  lda #GRAY
+  lda #WHITE
   sta col
   lda #<t_page
   sta sptr
@@ -2620,7 +2625,7 @@ b_demo:
   cmp #8
   bcs @x
   tay
-  lda #GRAY
+  lda #WHITE
   sta col
   lda #<t_info
   sta sptr

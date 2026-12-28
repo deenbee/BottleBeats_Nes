@@ -2,7 +2,7 @@
 ;  Textos y tablas fijas
 ; ============================================================
 palette:
-  .byte $0F,$00,$16,$30, $0F,$00,$2A,$30, $0F,$00,$28,$30, $0F,$00,$21,$30
+  .byte $0F,$0C,$16,$30, $0F,$0C,$2A,$30, $0F,$0C,$28,$30, $0F,$0C,$21,$30
   ; sprites: 0 verde/hielo, 1 cursor/oro/pocion, 2 botella clasica, 3 vino/jarra
   .byte $0F,$21,$30,$2A, $0F,$24,$30,$28, $0F,$2A,$1A,$30, $0F,$17,$30,$16
 magic:   .byte "BBN1"

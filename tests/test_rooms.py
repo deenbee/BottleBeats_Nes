@@ -31,7 +31,7 @@ m = n.mem
 check("sin cuarto fuera del juego", (m["r0"][0], m["menu"][0], m["sale"][0], m["mode"][0]), (255, 255, 255, 0))
 check("un cuarto por nivel, en circulo", [m["nivel1"][0]] + [m[f"l{l}"][0] for l in range(2, 11)], [0, 1, 2, 3, 4, 5, 0, 1, 2, 3])
 check("cruzan por turno", (m["who"][0], m["x"][1]), (0, 254))
-check("la paleta cambia y vuelve", (m["pal"][:4] == m["pal0"][:4], m["pal"][4:] != m["pal0"][4:], list(m["pal0"])),
-      (True, True, [15, 0, 0x16, 0x30, 15, 0, 0x2A, 0x30, 15, 0, 0x28, 0x30, 15, 0, 0x21, 0x30]))
+check("la paleta cambia y vuelve", (list(m["pal"][:4]) == [15, 0, 0x16, 0x30], m["pal"][4:] != m["pal0"][4:], list(m["pal0"])),
+      (True, True, [15, 12, 0x16, 0x30, 15, 12, 0x2A, 0x30, 15, 12, 0x28, 0x30, 15, 12, 0x21, 0x30]))
 print("   cuadros perdidos", n.missed, "vblank", n.late)
 assert n.late[0] == 0 and n.missed <= 30, "cada cambio de cuarto puede costar un par de cuadros"

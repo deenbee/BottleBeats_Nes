@@ -1630,7 +1630,7 @@ race_pal:                  ; el primer escenario y los sprites
   .byte $1A,$0F,$16,$30, $1A,$17,$28,$30, $1A,$0A,$2A,$30, $1A,$05,$16,$30
 .bank 7
 pal_sets:                  ; 0 texto, 1 dia, 2 atardecer, 3 noche
-  .byte $0F,$00,$16,$30, $0F,$00,$2A,$30, $0F,$00,$28,$30, $0F,$00,$21,$30
+  .byte $0F,$0C,$16,$30, $0F,$0C,$2A,$30, $0F,$0C,$28,$30, $0F,$0C,$21,$30
   .byte $1A,$21,$1C,$30, $1A,$00,$30,$16, $1A,$00,$30,$16, $1A,$00,$30,$16
   .byte $17,$27,$06,$37, $17,$00,$30,$16, $17,$00,$30,$16, $17,$00,$30,$16
   .byte $0B,$02,$0F,$31, $0B,$00,$30,$16, $0B,$00,$30,$16, $0B,$00,$30,$16
@@ -1646,8 +1646,8 @@ r_rsp:     .byte 44, 36, 40           ; el auto va a 63
 r_rkind:   .byte 5, 6, 7, 6
 r_szy:     .byte 14, 34, 62, 255
 .bank 0
-gm_row:    .byte 7,GRAY, 10,WHITE, 11,GRAY, 14,WHITE, 15,GRAY, 18,WHITE, 19,GRAY, 0
-ab_row:    .byte 6,RED, 7,GRAY, 9,WHITE, 10,GRAY, 14,RED, 15,WHITE, 16,WHITE, 20,RED, 21,WHITE, 22,WHITE, 0
+gm_row:    .byte 7,WHITE, 10,RED, 11,WHITE, 14,RED, 15,WHITE, 18,RED, 19,WHITE, 0
+ab_row:    .byte 6,RED, 7,WHITE, 9,WHITE, 10,WHITE, 14,RED, 15,WHITE, 16,WHITE, 20,RED, 21,WHITE, 22,WHITE, 0
 t_gmenu:   .byte "CHOOSE A GAME",0,"BOTTLE SHOOTER",0,"SHOOT TO THE BEAT",0
            .byte "BOTTLE RACER",0,"DODGE THE BOTTLES",0,"ABOUT",0,"CREDITS, DONATE AND GITHUB",0
 t_about:   .byte "BOTTLE BEATS",0,"NES EDITION 2.0",0,"DANUBIO RODRIGUEZ",0,"2026",0

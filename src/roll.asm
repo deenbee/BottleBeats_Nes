@@ -255,7 +255,7 @@ b_roll:
   lda dscan
   cmp #3
   bne @g
-  lda #GRAY
+  lda #WHITE
   sta col
   lda #8
   jsr at_x
@@ -397,7 +397,7 @@ b_roll:
   rts
 
 roll_offs:                 ; fila de los OFF, que cortan la nota
-  lda #GRAY
+  lda #WHITE
   sta col
   lda #3
   jsr at_x
@@ -441,7 +441,7 @@ roll_info:                 ; nota del cursor e instrumento
   adc #2
   jsr putnote
   inx
-  lda #GRAY
+  lda #WHITE
   sta col
   lda #<t_rlinst
   sta sptr

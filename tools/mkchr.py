@@ -70,6 +70,8 @@ def build(extra=()):
     bg = []
     for color in (3, 1, 2):                       # blanco, gris, rojo
         bg += [glyph(h, color) for h in F]
+    for i in (0, 64, 128):                        # el espacio lleva los puntos del fondo de las pestanas
+        bg[i] = [[1 if (x, y) in ((1, 1), (5, 5)) else 0 for x in range(8)] for y in range(8)]
     for k in ("off", "offb", "on", "acc", "dim", "note"):
         bg += cell(k)
     bg.append([[0] * 8] * 3 + [[1] * 8] + [[0] * 8] * 4)          # linea

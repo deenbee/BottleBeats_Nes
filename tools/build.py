@@ -230,7 +230,7 @@ def gen(race):
 def main():
     race = mkrace.build()
     main_chr, wk = mkchr.build(walker.build(0)[0])
-    rchr, rdata, rpal = rooms.build(64, main_chr[:64 * 16])
+    rchr, rdata, rpal = rooms.build(64, bytes(16) + main_chr[16:64 * 16])         # en los juegos el espacio va sin puntos
     schr, stext = splash.build()
     chars = [main_chr, race[0] + race[1]] + rchr + schr           # CHR, en bancos de 4 KB: 0-1, 2-3, 4-9 y 10-11
     assert [len(c) // 4096 for c in chars] == [2, 2] + [1] * 8
