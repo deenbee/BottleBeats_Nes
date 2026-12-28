@@ -3,6 +3,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+import songs
 from nes import SYM, Nes, forget
 
 P = SYM["s_pat"]
@@ -38,7 +40,7 @@ n.press("S+L").wait(20).press("S+L").wait(20).press("U", "A", "A").wait(20).pres
 n.press("A").read("n1", P + 32, 48).press("R", "B+U", "B+U").press("R", "B+U").press("R", "B+U", "B+U", "B+U")
 n.press("R", "B+U", "B+D", "B+D").read("n2", P + 32, 48)
 n.press("L", "L", "L", "L", "A").read("n3", P + 32, 1).press("A").read("n4", P + 32, 1)
-n.press("S+R").wait(20).press("B+D").read("i0", "s_inst", 1).press("D", "B+U").read("i1", "s_inst", 2)
+n.press("S+R").wait(20).press("S+R").wait(20).press("B+D").read("i0", "s_inst", 1).press("D", "B+U").read("i1", "s_inst", 2)
 n.press("A").wait(4).read("vol", "v_vol", 3).wait(60).read("vol2", "v_vol", 3)
 n.press("S+R").wait(20).press("S+R").wait(20).press("B+U", "B+R").read("bpm", "s_bpm").press("D", "B+D").read("sw", "s_swing")
 n.press("B+U").read("sw1", "s_swing").press("D", "D", "B+L").read("st", "s_plen", 2)
@@ -76,7 +78,22 @@ check("guardado con bateria", (n.mem["paso"][1] & 2, n.mem["name"]), (2, b"TECHN
 
 # un estado guardado con otra version del ROM (otra firma) reinicia limpio y conserva la cancion
 n = Nes().press("D", "R", "A").press("S+L").wait(25).read("antes", "scr").poke("cury", [0, 0, 0, 0, 0, 3]).poke("SIG", [1, 2])
-n.wait(60).read("scr", "scr").read("cur", "cury", 7).read("paso", P, 16).read("sig", "SIG", 2).run()
+n.wait(60).read("scr", "scr").read("cur", "cury", 8).read("paso", P, 16).read("sig", "SIG", 2).run()
 m = n.mem
 check("estado de otra version: reinicia", (m["antes"][0], m["scr"][0], sum(m["cur"]), m["paso"][1] & 2), (5, 0, 0, 2))
 check("firma repuesta", m["sig"][0] | m["sig"][1] << 8, SYM["BUILD"])
+
+# 16 instrumentos en dos paginas, demos en dos paginas y ABOUT
+F = [v for i in songs.INST2 for v in i]
+n = Nes().read("fab", SYM["s_inst"] + 64, 64).press("S+R").wait(20).press("S+R").wait(20).press("S+R").wait(20)
+n.press("L", "D", "B+U").read("if", SYM["s_inst"] + 121).read("cx", "curx", 8)
+n.press("S+L", "S+L").wait(20).press("R", "R", "B+D").read("inst", P + 80 + 16, 1)          # instrumento de la primera nota de SYN1: 1 -> 0 -> F
+n = n.press("R", "L", "B+D").read("inst2", P + 80 + 16, 1)
+n.press("S+L").wait(20).press("S+L").wait(20).press("S+L").wait(20).read("scr", "scr").press("R").read("c1", "cury", 8).press("D", "D", "A", "A").wait(30).read("name", "s_name", 8)
+n.read("nuevos", SYM["s_inst"], 128).press("L").read("c2", "cury", 8).press("S+R").wait(20).press("U", "A").wait(10).read("about", "g_mode").press("B").wait(5).read("menu", "g_mode").run()
+m = n.mem
+check("instrumentos de fabrica", list(m["fab"]), F)
+check("editar el F", (m["if"][0], m["cx"][2]), (F[57] + 1, 15))
+check("pagina 2 de DEMO", (m["scr"][0], m["c1"][4], m["name"], m["c2"][4]), (4, 8, b"FUNKBOTL", 2))
+check("cargar repone 8-F", list(m["nuevos"]), [v for i in songs.FUNK["inst"] for v in i] + F)
+check("ABOUT y volver", (m["about"][0], m["menu"][0]), (4, 0))

@@ -67,20 +67,38 @@ r_bmag:    .res 2
 r_best:    .res 2
 .code
 
+.bank 0
 ; ------------------------------------------------------------
 ; Menu de juegos y resultado (pantallas de texto)
 u_gmenu:
   lda new
   and #B_U+B_D
   beq @1
-  lda cury+5
-  eor #1
-  sta cury+5
+  ldx cury+5
+  and #B_D
+  beq @up
+  inx
+  cpx #3
+  bcc @s
+  ldx #0
+  beq @s
+@up:
+  dex
+  bpl @s
+  ldx #2
+@s:
+  stx cury+5
 @1:
   lda new
   bpl @x
-  lda cury+5
-  bne race_start
+  ldx cury+5
+  dex
+  jeq go_race
+  bmi @shoot
+  lda #4
+  sta g_mode
+  jmp all_dirty
+@shoot:
   lda #1
   sta g_mode
   jmp g_reset
@@ -94,7 +112,7 @@ u_result:
   rts
 @1:
   lda new
-  bmi race_start
+  jmi go_race
 to_menu:
   lda new
   and #B_B
@@ -106,6 +124,7 @@ to_menu:
 @x:
   rts
 
+.bank 1
 race_start:
   ldx #r_done+R_OBJ-1-r_px
   lda #0
@@ -220,6 +239,7 @@ race_nt:
   bne @p
   rts
 
+.bank 7
 ; 32 colores desde A/Y, con el video apagado
 load_pal:
   sta sptr
@@ -238,15 +258,18 @@ load_pal:
   bne @l
   rts
 
-; bancos CHR A (fondo) y A+1 (sprites). El NMI no toca el mapper
-chr_set:
-  pha
+chr_bg:                    ; solo el fondo
   ldx #5
 @a:
   sta $A000
   lsr a
   dex
   bne @a
+  rts
+; bancos CHR A (fondo) y A+1 (sprites). El NMI no toca el mapper
+chr_set:
+  pha
+  jsr chr_bg
   pla
   clc
   adc #1
@@ -258,6 +281,7 @@ chr_set:
   bne @b
   rts
 
+.bank 1
 ; vuelve a la pantalla de texto
 race_quit:
   lda nmi_ready            ; el cuadro anterior tiene que haber salido
@@ -319,7 +343,7 @@ race_frame:
   lda #0                   ; Select + izquierda/derecha: salir a otra pestana
   sta g_mode
   jsr race_quit
-  jsr sel_combo
+  jsr far_combo
   jmp race_hide
 @run:
   jsr race_logic
@@ -330,8 +354,9 @@ race_hide:
   jsr oam_clear
   lda #1
   sta nmi_ready
-  jmp main
+  jmp main0
 
+.bank 7
 oam_clear:
   ldx #0
   stx oamx
@@ -345,6 +370,7 @@ oam_clear:
   bne @h
   rts
 
+.bank 1
 ; ------------------------------------------------------------
 ; Division de pantalla. Cada vuelta dura exactamente 2 lineas:
 ; 227.33 ciclos en NTSC y clones de 50 Hz, 213.125 en PAL
@@ -1165,6 +1191,7 @@ race_end:
 @x:
   jmp race_quit
 
+.bank 7
 ; inicializa el record la primera vez
 race_best:
   lda r_bmag
@@ -1184,6 +1211,7 @@ race_best:
 @x:
   rts
 
+.bank 1
 ; ------------------------------------------------------------
 race_sprites:
   ldx #0                   ; golpe del parlante: el primer paso de cada negra
@@ -1478,37 +1506,43 @@ draw_obj:
 @x:
   rts
 
+.bank 0
 ; ------------------------------------------------------------
 ; Texto del menu y del resultado
 b_gmenu:
-  ldy #0
-  lda dscan
-  cmp #7
-  beq @t
-  iny
-  cmp #10
-  beq @t
-  iny
-  cmp #11
-  beq @t
-  iny
-  cmp #14
-  beq @t
-  iny
-  cmp #15
-  beq @t
-  rts
-@t:
-  lda gm_col,y
-  sta col
   lda #<t_gmenu
   sta sptr
   lda #>t_gmenu
   sta sptr+1
+  ldx #0
+  beq rows_text
+b_about:
+  lda #<t_about
+  sta sptr
+  lda #>t_about
+  sta sptr+1
+  ldx #ab_row-gm_row
+; textos en la columna 5: X = pares (fila, color) terminados en 0, sptr = textos
+rows_text:
+  ldy #0
+@f:
+  lda gm_row,x
+  beq @x
+  cmp dscan
+  beq @t
+  inx
+  inx
+  iny
+  bne @f
+@t:
+  lda gm_row+1,x
+  sta col
   jsr skipstr
   lda #5
   jsr at_x
   jmp puts
+@x:
+  rts
 
 b_result:
   lda #<t_result
@@ -1589,15 +1623,18 @@ s_gmenu:
   sta tmp2
   jmp spr
 
+.bank 1
 ; ------------------------------------------------------------
 race_pal:                  ; el primer escenario y los sprites
   .byte $1A,$21,$1C,$30, $1A,$00,$30,$16, $1A,$00,$30,$16, $1A,$00,$30,$16
   .byte $1A,$0F,$16,$30, $1A,$17,$28,$30, $1A,$0A,$2A,$30, $1A,$05,$16,$30
+.bank 7
 pal_sets:                  ; 0 texto, 1 dia, 2 atardecer, 3 noche
-  .byte $0F,$00,$16,$30, $0F,$00,$2A,$30, $0F,$00,$28,$30, $0F,$00,$16,$30
+  .byte $0F,$00,$16,$30, $0F,$00,$2A,$30, $0F,$00,$28,$30, $0F,$00,$21,$30
   .byte $1A,$21,$1C,$30, $1A,$00,$30,$16, $1A,$00,$30,$16, $1A,$00,$30,$16
   .byte $17,$27,$06,$37, $17,$00,$30,$16, $17,$00,$30,$16, $17,$00,$30,$16
   .byte $0B,$02,$0F,$31, $0B,$00,$30,$16, $0B,$00,$30,$16, $0B,$00,$30,$16
+.include "../build/rooms_pal.asm"          ; 4 en adelante: un cuarto de Bottle Shooter cada una
 r_bonus:   .byte 42, 40, 38, 37, 36, 35, 34
 r_gaps:    .byte 7, 6, 5, 5, 4, 4, 3, 3
 r_kinds:   .byte 1,2,1,2,1,2,1,2,1,2,1,2,1,2,3,3
@@ -1608,7 +1645,11 @@ r_kcls:    .byte 0, 0, 0, 4, 8, 12, 8
 r_rsp:     .byte 44, 36, 40           ; el auto va a 63
 r_rkind:   .byte 5, 6, 7, 6
 r_szy:     .byte 14, 34, 62, 255
-gm_col:    .byte GRAY, WHITE, GRAY, WHITE, GRAY
+.bank 0
+gm_row:    .byte 7,GRAY, 10,WHITE, 11,GRAY, 14,WHITE, 15,GRAY, 18,WHITE, 19,GRAY, 0
+ab_row:    .byte 6,RED, 7,GRAY, 9,WHITE, 10,GRAY, 14,RED, 15,WHITE, 16,WHITE, 20,RED, 21,WHITE, 22,WHITE, 0
 t_gmenu:   .byte "CHOOSE A GAME",0,"BOTTLE SHOOTER",0,"SHOOT TO THE BEAT",0
-           .byte "BOTTLE RACER",0,"DODGE THE BOTTLES",0
+           .byte "BOTTLE RACER",0,"DODGE THE BOTTLES",0,"ABOUT",0,"CREDITS, DONATE AND GITHUB",0
+t_about:   .byte "BOTTLE BEATS",0,"NES EDITION 2.0",0,"DANUBIO RODRIGUEZ",0,"2026",0
+           .byte "DONATE",0,"PAYPAL.COM/PAYPALME/",0,"DNBSTARTREK",0,"GITHUB",0,"GITHUB.COM/DEENBEE/",0,"BOTTLEBEATS_NES",0
 t_result:  .byte "TIME UP",0,"SCORE  ",0,"BEST   ",0,"STAGE  ",0,"NEW RECORD!",0

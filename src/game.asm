@@ -493,7 +493,11 @@ g_end:
 msg_dirty:
   lda #1
   sta dirty+14
+  sta dirty+15
   sta dirty+16
+  sta dirty+17
+  sta dirty+30             ; y sus colores
+  sta dirty+31
   rts
 
 ; A chispas desde la botella Y (conserva Y)
@@ -592,10 +596,13 @@ b_game:
   bne @sh
   jmp b_gmenu
 @sh:
+  cmp #4
+  jeq b_about
   cmp #3
   bne @game
   jmp b_result
 @game:
+  jsr room_line
   lda dscan
   cmp #4
   beq @score
@@ -605,19 +612,6 @@ b_game:
   jeq @m1
   cmp #16
   jeq @m2
-  cmp #27
-  beq @floor
-  rts
-@floor:
-  jsr line_x
-  inx
-  inx
-  ldy #28
-  lda #204
-@fl:
-  jsr putt
-  dey
-  bne @fl
   rts
 @score:
   lda #<t_score
@@ -853,8 +847,6 @@ kind_pal:  .byte 2, 3, 1, 0, 3, 1, 0
 kind_row:  .byte 0, 10, 20, 30, 40, 50, 60
 spark_x:   .byte $FE, 2, $FF, 1, 0, $FE, 1, 2
 spark_y:   .byte $FF, $FF, $FE, $FE, $FD, 0, $FF, $FE
-ten_lo:    .byte <1, <10, <100, <1000, <10000
-ten_hi:    .byte >1, >10, >100, >1000, >10000
 t_score:   .byte "SCORE ",0,"BEST ",0
 t_lives:   .byte "LIVES ",0,"LEVEL ",0,"COMBO X",0
 t_gmsg:    .byte 0,"       GAME OVER",0,"  START: PLAY THE SONG",0

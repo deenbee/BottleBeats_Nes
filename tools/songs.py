@@ -1,9 +1,9 @@
-"""Las 8 canciones demo del ROM.
+"""Las 14 canciones demo del ROM.
 
 Baterias: 'x' = paso, 'X' = paso con acento.
 Melodia: 16 celdas separadas por espacios:
     .            vacio          =            nota OFF
-    C3:1         nota:instrumento             C3:1/A37   con efecto (letra + 2 hex)
+    C3:1         nota:instrumento (0-F)       C3:1/A37   con efecto (letra + 2 hex)
 Instrumento: ATTACK DECAY SUST VOLUME DUTY SWEEP VIBRATO DETUNE
 """
 LANES = ["KICK", "SNAR", "HATC", "HATO", "CLAP", "TOM", "PERC", "SMPL"]
@@ -240,7 +240,197 @@ BOSS = dict(name="BOSS", bpm=168, swing=0, inst=[
          SYN1="E5:4 G5:4 B5:4 E6:4 B5:4 G5:4 E5:4 B4:4 F5:4 A5:4 C6:4 F6:4 C6:4 A5:4 F5:4 C5:4"),
     ], order=[1, 1, 1, 2, 3, 4, 3, 5, 3, 4, 3, 5, 6, 7, 6, 7, 8, 8, 3, 4, 3, 5, 6, 7, 6, 7, 8, 8, 1, 2])
 
-SONGS = [TECHNO, DNB, CHIP, ELECTRO, ACID, HOUSE, CUMBIA, BOSS]
+# Instrumentos 8 a F, iguales en todas las canciones: sub bass, bajo slap, piano electrico, organo,
+# campana, cuerdas, flauta y lead distorsionado
+INST2 = [
+    [0, 13, 12, 15, 2, 0, 0, 0], [0, 5, 3, 15, 1, 0, 0, 0], [0, 9, 3, 11, 2, 0, 1, 1], [0, 15, 13, 8, 1, 0, 2, 0],
+    [0, 10, 0, 10, 2, 0, 0, 0], [6, 14, 10, 8, 1, 0, 2, 2], [3, 12, 11, 10, 2, 0, 4, 0], [0, 12, 10, 11, 0, 0, 3, 1]]
+
+
+def ph(i, text):
+    """Frase con un solo instrumento: 'E5 . D5/V34 =' -> 'E5:1 . D5:1/V34 ='."""
+    return " ".join(t if t in ".=" else t.replace("/", f":{i}/") if "/" in t else f"{t}:{i}" for t in text.split())
+
+
+# ---------------------------------------------------------------- 9. Reggaeton (La menor: Am F C G)
+def rb(r, f):
+    return ph(8, f"{r} . . {r} . . {r} . {r} . . {r} . . {f} .")
+
+
+def rk(n, f):
+    return ph("A", f". . . {n}/A{f} . . {n}/A{f} . . . . {n}/A{f} . . {n}/A{f} .")
+
+
+R_D = dict(KICK="X...X...X...X...", SNAR="...x..X....x..X.", HATC="x.x.x.x.x.x.x.x.")
+R_C = dict(R_D, HATO="..x...x...x...x.", PERC="x..x..x.x..x..x.", SMPL="x.......x.......")
+REGGAETON = dict(name="PERREO", bpm=94, swing=0, inst=[
+    [0, 9, 8, 15, 2, 0, 0, 0], [0, 9, 4, 10, 1, 0, 2, 0], [0, 5, 0, 9, 2, 0, 0, 1], [1, 10, 8, 10, 1, 0, 3, 0],
+    [0, 4, 0, 9, 0, 0, 0, 0], [0, 10, 8, 10, 2, 0, 4, 0], [0, 6, 0, 8, 2, 0, 0, 0], [0, 2, 0, 9, 0, 0, 0, 0]],
+    patterns=[
+    dict(HATC="x.x.x.x.x.x.x.x.", SYN2=rk("A3", "37"), SYN1=ph("C", "A4 . . C5 . . E5 . D5 . . C5 . . A4 .")),
+    dict(HATC="x.x.x.x.x.x.x.x.", SNAR="............x.XX", SYN2=rk("F3", "47"), SYN1=ph("C", "A4 . . C5 . . F5 . E5 . . C5 . . A4 .")),
+    dict(R_D, BASS=rb("A1", "E1"), SYN2=rk("A3", "37"), SYN1=ph("C", "A4 . . C5 . . E5 . D5 . . C5 . . A4 .")),
+    dict(R_D, BASS=rb("F1", "C1"), SYN2=rk("F3", "47"), SYN1=ph("C", "A4 . . C5 . . F5 . E5 . . C5 . . A4 .")),
+    dict(R_D, BASS=rb("C1", "G1"), SYN2=rk("C4", "47"), SYN1=ph("C", "G4 . . C5 . . E5 . D5 . . C5 . . G4 .")),
+    dict(R_D, TOM=".............xXX", BASS=rb("G1", "G1"), SYN2=rk("G3", "47"), SYN1=ph("C", "B4 . . D5 . . G5 . F5 . . D5 . . B4 .")),
+    dict(R_C, BASS=rb("A1", "E1"), SYN2=rk("A3", "37"), SYN1=ph(3, "E5 . E5 D5 . . C5 . E5 . . D5 . C5 A4 .")),
+    dict(R_C, BASS=rb("F1", "C1"), SYN2=rk("F3", "47"), SYN1=ph(3, "F5 . F5 E5 . . C5 . A4 . . C5 . D5 E5 .")),
+    dict(R_C, BASS=rb("C1", "G1"), SYN2=rk("C4", "47"), SYN1=ph(3, "G5 . G5 E5 . . D5 . C5 . . D5 . E5 G5 .")),
+    dict(R_C, SNAR="...x..X....x.xXX", BASS=rb("G1", "G1"), SYN2=rk("G3", "47"), SYN1=ph(3, "D5 . D5 B4 . . G4 . B4 . . D5 . B4 G4 .")),
+    ], order=[1, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 7, 8, 9, 10, 3, 4, 5, 6, 7, 8, 9, 10])
+
+
+# ---------------------------------------------------------------- 10. Synthpop de los 80 (Si menor: Bm G D A)
+def yb(r):
+    """Corcheas en octavas."""
+    return ph(0, " ".join([f"{r} . {r[:-1]}{int(r[-1]) + 1} ."] * 4))
+
+
+def yp(n, f):
+    return ph("D", f"{n}/A{f} . . . . . . . . . . . . . . .")
+
+
+Y_D = dict(KICK="X...X...X...X...", SNAR="....X.......X...", HATC="x.xxx.xxx.xxx.xx")
+Y_C = dict(Y_D, CLAP="....X.......X...", HATO="..x...x...x...x.")
+SYNTHPOP = dict(name="NEONCITY", bpm=118, swing=0, inst=[
+    [0, 7, 5, 15, 1, 0, 0, 0], [0, 10, 9, 10, 1, 0, 3, 1], [0, 6, 0, 9, 2, 0, 0, 0], [1, 10, 9, 10, 0, 0, 3, 0],
+    [0, 4, 0, 8, 0, 0, 0, 0], [0, 10, 8, 10, 2, 0, 4, 0], [0, 5, 0, 8, 2, 0, 0, 0], [0, 3, 0, 9, 1, 0, 0, 0]],
+    patterns=[
+    dict(KICK="X...X...X...X...", BASS=yb("B1"), SYN2=yp("B3", "37")),
+    dict(KICK="X...X...X...X...", SNAR="..........x.xxXX", BASS=yb("G1"), SYN2=yp("G3", "47")),
+    dict(Y_D, BASS=yb("B1"), SYN2=yp("B3", "37"), SYN1=ph(1, "F#5 . . D5 . . B4 . C#5 . D5 . F#5 . . .")),
+    dict(Y_D, BASS=yb("G1"), SYN2=yp("G3", "47"), SYN1=ph(1, "G5 . . D5 . . B4 . D5 . E5 . G5 . . .")),
+    dict(Y_D, BASS=yb("D1"), SYN2=yp("D4", "47"), SYN1=ph(1, "A5 . . F#5 . . D5 . E5 . F#5 . A5 . . .")),
+    dict(Y_D, TOM="..........x.x.XX", BASS=yb("A1"), SYN2=yp("A3", "47"), SYN1=ph(1, "E5 . . C#5 . . A4 . B4 . C#5 . E5 . . .")),
+    dict(Y_C, BASS=yb("B1"), SYN2=yp("B3", "37"), SYN1=ph(3, "B5 . A5 . F#5 . . D5 . . F#5 . A5 . . .")),
+    dict(Y_C, BASS=yb("G1"), SYN2=yp("G3", "47"), SYN1=ph(3, "B5 . A5 . G5 . . D5 . . G5 . B5 . . .")),
+    dict(Y_C, BASS=yb("D1"), SYN2=yp("D4", "47"), SYN1=ph(3, "A5 . F#5 . D5 . . F#5 . . A5 . D6 . . .")),
+    dict(Y_C, SNAR="....X.....x.XxXX", BASS=yb("A1"), SYN2=yp("A3", "47"), SYN1=ph(3, "C#6 . B5 . A5 . . E5 . . C#5 . E5 . . .")),
+    ], order=[1, 1, 2, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7, 8, 9, 10, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+
+# ---------------------------------------------------------------- 11. Funk (Mi dorico)
+F_E = ph(9, "E1 . . E2 . E1 G1 . A1 . E2 D2 . B1 D2 .")
+F_A = ph(9, "A1 . . A2 . A1 C#2 . E2 . A2 G2 . E2 G2 .")
+F_KE = ph("B", ". . . E4/A37 . . E4/A37 . . . . E4/A37 . E4/A37 = .")
+F_KA = ph("B", ". . . A3/A4A . . A3/A4A . . . . A3/A4A . A3/A4A = .")
+F_D = dict(KICK="X..x..x...x..x..", SNAR="....X..x.x..X..x", HATC="xxXxxxXxxxXxxxXx")
+FUNK = dict(name="FUNKBOTL", bpm=106, swing=3, inst=[
+    [0, 7, 4, 15, 2, 0, 0, 0], [0, 6, 3, 11, 0, 0, 0, 0], [0, 8, 5, 10, 1, 0, 2, 0], [0, 6, 0, 9, 2, 0, 0, 0],
+    [0, 5, 2, 10, 1, 0, 0, 1], [1, 9, 8, 11, 1, 0, 2, 0], [0, 7, 0, 9, 2, 0, 0, 0], [0, 3, 0, 9, 0, 0, 0, 0]],
+    patterns=[
+    dict(F_D, BASS=F_E),
+    dict(F_D, BASS=F_E, SYN2=F_KE),
+    dict(F_D, BASS=F_A, SYN2=F_KA),
+    dict(F_D, BASS=F_E, SYN2=F_KE, SYN1=ph(1, "E4 . G4 A4 . A#4 A4 G4 . E4 . D4 E4 . . .")),
+    dict(F_D, HATO="..............x.", BASS=F_A, SYN2=F_KA, SYN1=ph(1, "E5 . C#5 . A4 . G4 A4 . . C#5 . E5 G5 . .")),
+    dict(F_D, CLAP="....X.......X...", BASS=ph(9, "C1 . C2 . . C1 . G1 A#1 . C2 . G1 . A#1 ."),
+         SYN2=ph("B", "C4/A4A . . C4/A4A . . . . C4/A4A . . C4/A4A . . = ."), SYN1=ph(5, "C5 . . C5 . . D5 . E5 . . . G5 . = .")),
+    dict(F_D, CLAP="....X.......X...", SNAR="....X..x.x..XxXX", BASS=ph(9, "B1 . B2 . . B1 . F#2 A2 . B2 . F#2 . D#2 ."),
+         SYN2=ph("B", "B3/A4A . . B3/A4A . . . . B3/A4A . . B3/A4A . . = ."), SYN1=ph(5, "D#5 . . D#5 . . F#5 . A5 . . . B5 . = .")),
+    dict(KICK="X.......X.....x.", CLAP="....X.......X...", PERC="x.xx.xx.x.xx.xx.", BASS=F_E,
+         SYN1=ph(5, "E5 . = . . . G5 . A5 . = . . B5 G5 =")),
+    ], order=[1, 1, 2, 2, 4, 4, 5, 5, 4, 4, 5, 5, 6, 7, 6, 7, 8, 8, 2, 3, 4, 5, 4, 5, 6, 7])
+
+
+# ---------------------------------------------------------------- 12. Trance (Mi menor: Em C G D)
+def ta(*n):
+    """Arpegio en semicorcheas sobre 5 notas del acorde."""
+    return ph(1, " ".join(n[k] for k in (0, 1, 2, 3, 1, 2, 3, 4, 2, 3, 4, 3, 2, 1, 0, 1)))
+
+
+def tb(r):
+    return ph(0, " ".join([f". {r} {r} {r}"] * 4))
+
+
+def tp(n, f):
+    return ph("D", f"{n}/A{f} . . . . . . . . . . . . . . .")
+
+
+T_E, T_C, T_G, T_DD = (ta("E4", "B4", "E5", "G5", "B5"), ta("E4", "G4", "C5", "E5", "G5"), ta("D4", "G4", "B4", "D5", "G5"),
+                       ta("D4", "F#4", "A4", "D5", "F#5"))
+T_D = dict(KICK="X...X...X...X...", HATO="..X...X...X...X.", HATC="x.x.x.x.x.x.x.x.", CLAP="....X.......X...")
+TRANCE = dict(name="SKYLIGHT", bpm=138, swing=0, inst=[
+    [0, 6, 4, 15, 1, 0, 0, 0], [0, 6, 2, 9, 1, 0, 0, 0], [0, 10, 9, 10, 1, 0, 3, 1], [0, 6, 0, 9, 2, 0, 0, 0],
+    [0, 4, 0, 9, 0, 0, 0, 0], [0, 11, 10, 11, 0, 0, 3, 1], [2, 10, 8, 9, 2, 0, 3, 0], [0, 2, 0, 9, 0, 0, 0, 0]],
+    patterns=[
+    dict(KICK="X...X...X...X...", SYN1=T_E),
+    dict(KICK="X...X...X...X...", HATO="..x...x...x...x.", SYN1=T_C),
+    dict(T_D, BASS=tb("E1"), SYN1=T_E, SYN2=tp("E4", "37")),
+    dict(T_D, BASS=tb("C1"), SYN1=T_C, SYN2=tp("C4", "47")),
+    dict(T_D, BASS=tb("G1"), SYN1=T_G, SYN2=tp("G3", "47")),
+    dict(T_D, PERC="..........x..x.x", BASS=tb("D1"), SYN1=T_DD, SYN2=tp("D4", "47")),
+    dict(SYN1=ph(6, "B4 . . . G4 . . . E4 . . . F#4 . . ."), SYN2=tp("E4", "37"), BASS=ph(8, "E1 . . . . . . . . . . . . . . .")),
+    dict(SYN1=ph(6, "G4 . . . C5 . . . B4 . . . G4 . . ."), SYN2=tp("C4", "47"), BASS=ph(8, "C1 . . . . . . . . . . . . . . .")),
+    dict(SNAR="x...x...x...x...", SYN1=T_G, SYN2=tp("G3", "47")),
+    dict(SNAR="x.x.x.x.xxxxXXXX", SYN1=T_DD, SYN2=tp("D4", "47")),
+    dict(T_D, SMPL="x...............", BASS=tb("E1"), SYN1=ph(5, "B5 . . G5 . . E5 . F#5 . . G5 . . F#5 ."), SYN2=T_E.replace(":1", ":3")),
+    dict(T_D, BASS=tb("C1"), SYN1=ph(5, "E5 . . G5 . . C6 . B5 . . G5 . . E5 ."), SYN2=T_C.replace(":1", ":3")),
+    dict(T_D, BASS=tb("G1"), SYN1=ph(5, "D5 . . G5 . . B5 . A5 . . G5 . . D5 ."), SYN2=T_G.replace(":1", ":3")),
+    dict(T_D, SNAR="............x.XX", BASS=tb("D1"), SYN1=ph(5, "F#5 . . A5 . . D6 . C6 . . A5 . . F#5 ."), SYN2=T_DD.replace(":1", ":3")),
+    ], order=[1, 1, 2, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 11, 12, 13, 14, 7, 8, 9, 10, 11, 12, 13, 14])
+
+
+# ---------------------------------------------------------------- 13. Lo-fi hip hop (Do mayor: Dm7 G7 Cmaj7 Am7)
+def lk(n, f):
+    return ph("A", f"{n}/A{f} . . . . . . {n}/A{f} . . {n}/A{f} . . . . .")
+
+
+def lb(r, f):
+    return ph(8, f"{r} . . . . . {r} . . . {f} . . . {r} .")
+
+
+L_D = dict(KICK="X......x..X.....", SNAR="....X.......X...", HATC="x.x.x.xxx.x.x.x.")
+LOFI = dict(name="RAINYDAY", bpm=80, swing=6, inst=[
+    [0, 9, 6, 15, 2, 0, 0, 0], [0, 8, 2, 9, 2, 0, 1, 0], [2, 11, 8, 9, 2, 0, 3, 0], [0, 9, 3, 9, 1, 0, 1, 0],
+    [0, 4, 0, 8, 1, 0, 0, 0], [1, 10, 8, 9, 1, 0, 3, 0], [3, 11, 8, 8, 1, 0, 2, 0], [0, 2, 0, 8, 0, 0, 0, 0]],
+    patterns=[
+    dict(SYN2=lk("D4", "3A"), PERC="....x.......x..."),
+    dict(SYN2=lk("G3", "4A"), PERC="....x.......x..."),
+    dict(L_D, BASS=lb("D1", "A1"), SYN2=lk("D4", "3A")),
+    dict(L_D, BASS=lb("G1", "D1"), SYN2=lk("G3", "4A")),
+    dict(L_D, BASS=lb("C1", "G1"), SYN2=lk("C4", "4B")),
+    dict(L_D, KICK="X......x..X..x..", BASS=lb("A1", "E1"), SYN2=lk("A3", "3A")),
+    dict(L_D, BASS=lb("D1", "A1"), SYN2=lk("D4", "3A"), SYN1=ph("E", "F5 . . E5 . . D5 . . . A4 . C5 . . .")),
+    dict(L_D, BASS=lb("G1", "D1"), SYN2=lk("G3", "4A"), SYN1=ph("E", "D5 . . B4 . . G4 . . . B4 . D5 . . .")),
+    dict(L_D, BASS=lb("C1", "G1"), SYN2=lk("C4", "4B"), SYN1=ph("E", "E5 . . D5 . . B4 . . . G4 . B4 . . .")),
+    dict(L_D, HATO="..............x.", BASS=lb("A1", "E1"), SYN2=lk("A3", "3A"), SYN1=ph("E", "C5 . . B4 . . A4 . . . E4 . G4 . . .")),
+    dict(L_D, BASS=lb("D1", "A1"), SYN2=lk("D4", "3A"), SYN1=ph("C", ". . A5 . F5 . . . . . D5 . . . E5 .")),
+    dict(L_D, BASS=lb("G1", "D1"), SYN2=lk("G3", "4A"), SYN1=ph("C", ". . F5 . D5 . . . . . B4 . . . D5 .")),
+    ], order=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 7, 8, 9, 10, 11, 12, 5, 6, 7, 8, 9, 10, 11, 12])
+
+
+# ---------------------------------------------------------------- 14. Tango electronico (Re menor)
+def gb(r, f):
+    """Marcato: cuatro negras."""
+    return ph(9, f"{r} . . . {f} . . . {r} . . . {f} . {r} .")
+
+
+def gk(n, f):
+    """Sincopa 3-3-2."""
+    return ph(2, f"{n}/A{f} . . {n}/A{f} . . {n}/A{f} . {n}/A{f} . . {n}/A{f} . . {n}/A{f} .")
+
+
+G_D = dict(KICK="X...X...X...X...", HATC="..x...x...x...x.", CLAP="............x..x")
+G_C = dict(G_D, HATO="..x...x...x...x.", HATC="x.xxx.xxx.xxx.xx", SNAR="....X.......X..x", PERC="x..x..x.x..x..x.")
+TANGO = dict(name="TANGOBOT", bpm=120, swing=0, inst=[
+    [0, 8, 5, 15, 2, 0, 0, 0], [1, 12, 11, 12, 1, 0, 5, 0], [0, 6, 2, 8, 0, 0, 0, 1], [0, 7, 2, 11, 2, 0, 0, 0],
+    [0, 4, 0, 9, 0, 0, 0, 0], [1, 10, 9, 10, 2, 0, 4, 0], [0, 7, 0, 9, 2, 0, 0, 0], [0, 2, 0, 9, 0, 0, 0, 0]],
+    patterns=[
+    dict(HATC="..x...x...x...x.", BASS=gb("D1", "A1"), SYN2=gk("D4", "37")),
+    dict(HATC="..x...x...x...x.", SNAR="............x.xX", BASS=gb("A1", "E1"), SYN2=gk("A3", "4A")),
+    dict(G_D, BASS=gb("D1", "A1"), SYN2=gk("D4", "37"), SYN1=ph(1, "A5 . . G#5 A5 . F5 . D5 . . E5 F5 . D5 .")),
+    dict(G_D, BASS=gb("G1", "D1"), SYN2=gk("G3", "37"), SYN1=ph(1, "A#5 . . A5 A#5 . G5 . D5 . . E5 F5 . G5 .")),
+    dict(G_D, BASS=gb("A1", "E1"), SYN2=gk("A3", "4A"), SYN1=ph(1, "G5 . . F5 E5 . C#5 . A4 . . A#4 A4 . C#5 .")),
+    dict(G_D, TOM="..........x.xxXX", BASS=gb("D1", "A1"), SYN2=gk("D4", "37"), SYN1=ph(1, "D5 . . C#5 D5 . F5 . A5/V44 . . . . . = .")),
+    dict(G_C, BASS=gb("F1", "C1"), SYN2=gk("F3", "47"), SYN1=ph(3, "C6 . . A5 . . F5 . A5 . . C6 . . F5 .")),
+    dict(G_C, BASS=gb("C1", "G1"), SYN2=gk("C4", "4A"), SYN1=ph(3, "C6 . . G5 . . E5 . G5 . . A#5 . . G5 .")),
+    dict(G_C, BASS=gb("A1", "E1"), SYN2=gk("A3", "4A"), SYN1=ph(3, "C#6 . . A5 . . G5 . E5 . . G5 . . E5 .")),
+    dict(G_C, BASS=gb("D1", "A1"), SYN2=gk("D4", "37"), SYN1=ph(3, "F5 . E5 . D5 . . . A4 . C#5 . D5 . = .")),
+    ], order=[1, 1, 1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7, 8, 9, 10, 7, 8, 9, 10, 3, 4, 5, 6, 7, 8, 9, 10])
+
+SONGS = [TECHNO, DNB, CHIP, ELECTRO, ACID, HOUSE, CUMBIA, BOSS, REGGAETON, SYNTHPOP, FUNK, TRANCE, LOFI, TANGO]
 TITLES = ["TECHNO            130 BPM", "DRUM N BASS       174 BPM", "BOTTLE QUEST      150 BPM",
           "MIDNIGHT GLASS    112 BPM", "ACID BOTTLE       138 BPM", "GLASS HOUSE       124 BPM",
-          "CUMBIA 8 BIT       98 BPM", "BOSS BREAKER      168 BPM", "NEW EMPTY SONG"]
+          "CUMBIA 8 BIT       98 BPM", "BOSS BREAKER      168 BPM", "REGGAETON          94 BPM",
+          "NEON SYNTHPOP     118 BPM", "BOTTLE FUNK       106 BPM", "SKYLIGHT TRANCE   138 BPM",
+          "RAINY LO-FI        80 BPM", "ELECTRO TANGO     120 BPM", "NEW EMPTY SONG"]

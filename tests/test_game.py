@@ -66,7 +66,7 @@ def rules():
 
 def load(shots=None):
     # nivel maximo, tiro triple y la demo mas cargada: el bucle principal no debe perder cuadros
-    n = Nes().press("S+L").wait(20).press("S+L").wait(20).press("U", "U", "A", "A").wait(20).press("S+R").wait(25).press("A").wait(25)
+    n = Nes().press("S+L").wait(20).press("S+L").wait(20).press(*["D"] * 7, "A", "A").wait(20).press("S+R").wait(25).press("A").wait(25)
     n.press("T").poke("a_pos", [4]).key("A")
     n.read("f0", "frame")
     n.miss(True)

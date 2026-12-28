@@ -26,8 +26,10 @@ local log = {}
 local rfr, ri, frames, full, rmin, rmax = -1, 0, 0, 0, 1e9, 0
 local function hex(s) return (s:gsub('.', function(c) return string.format('%%02x', c:byte()) end)) end
 emu.addEventCallback(function() emu.setInput(held, 0) end, emu.eventType.inputPolled)
+local video = false
+emu.addMemoryCallback(function(a, v) video = v & 0x18 ~= 0 end, emu.callbackType.write, 0x2001, 0x2001)
 emu.addMemoryCallback(function(a, v)
-  if n < 8 then return end
+  if n < 8 or not video then return end
   local st = emu.getState()
   local s = st['ppu.scanline']
   if emu.read(%(rmode)d, dbg) ~= 0 and s >= 0 and s < 241 then      -- division de pantalla de la carrera
@@ -119,9 +121,13 @@ def forget(name):
 
 
 class Nes:
-    def __init__(self, apu=False):
+    def __init__(self, apu=False, skip=True):
         self.t, self.ev, self.apu, self.reads = 30, {}, apu, 0
         self.names = []
+        if skip:                                          # un boton saltea la pantalla de inicio
+            self.t = 14
+            self.press("B")
+            self.t = 75
 
     def _add(self, s):
         self.ev.setdefault(self.t, []).append(s)

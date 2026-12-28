@@ -1,6 +1,8 @@
 ; ============================================================
 ;  BOTTLE BEATS NES  -  secuenciador + tracker para NES (NTSC)
-;  Mapper 1 (MMC1), 32 KB PRG, 8 KB CHR, 8 KB RAM con bateria
+;  Mapper 1 (MMC1), 128 KB PRG, 128 KB CHR, 8 KB RAM con bateria
+;  Bancos: 0 interfaz y Bottle Shooter, 1 Bottle Racer, 2 pantalla de inicio, 3 salas,
+;  4 a 6 demos, 7 fijo en $C000: bucle principal, NMI, audio, textos y samples
 ; ============================================================
 
 ; botones
@@ -28,8 +30,8 @@ FX_DTY = 6
 FX_RND = 7
 FX_CUT = 8
 
-NDEMOS = 8                 ; mas de 8 no entra en la pantalla DEMO
 PATSIZE = 176
+LANE2 = 11                 ; las filas de la segunda pagina de bateria son 11 a 18 en el motor
 
 .zeropage
 ; --- compartido ---
@@ -41,13 +43,14 @@ stop_req:  .res 1
 cur_pat:   .res 1
 mute_d:    .res 1          ; silencio de las 8 filas de bateria
 mute_m:    .res 1          ; silencio de bajo/synth1/synth2
+mute_x:    .res 1          ; silencio de la segunda pagina de bateria
 a_step:    .res 1
 a_pat:     .res 1
 a_pos:     .res 1
 vis_step:  .res 1
 vis_pat:   .res 1
 vis_pos:   .res 1
-pv_req:    .res 1          ; $FF nada, 0-7 bateria, 8-10 melodia
+pv_req:    .res 1          ; $FF nada, 0-7 bateria, 8-10 melodia, 11-18 segunda pagina
 pv_note:   .res 1
 pv_inst:   .res 1
 pv_par:    .res 1
@@ -76,11 +79,15 @@ n_lane:    .res 1          ; fila que ocupa cada canal, para los vumetros
 n_vol:     .res 1
 t_lane:    .res 1
 dmc_t:     .res 1
+xptr:      .res 2          ; segunda pagina de bateria del patron que suena
+d_used:    .res 1          ; en este paso: bit 0 ruido, bit 1 triangle, bit 7 ruido con un hat
 region:    .res 1          ; 0 NTSC 60 Hz, 1 PAL 50 Hz, 2 clon de 50 Hz (Dendy / PAL-N)
 base_lo:   .res 1          ; cuadros por segundo x 15
 base_hi:   .res 1
 ; --- principal ---
 ptr:       .res 2
+dptr:      .res 2          ; pasos de la pagina de bateria que se ve
+drpg:      .res 1          ; esa pagina
 sptr:      .res 2
 tmp0:      .res 1
 tmp1:      .res 1
@@ -91,7 +98,7 @@ pad:       .res 1
 padprev:   .res 1
 new:       .res 1
 rep:       .res 1
-scr:       .res 1
+scr:       .res 1          ; 0 SEQ 1 TRK 2 SYN 3 SONG 4 DEMO 5 GAME 6 MIX 7 ROL
 dscan:     .res 1
 line:      .res 1
 lstep:     .res 1
@@ -100,6 +107,8 @@ lbit:      .res 1
 oamx:      .res 1
 confirm:   .res 1
 wasplay:   .res 1
+rl_new:    .res 1          ; ROL: hay que centrar la vista
+trkbar:    .res 1          ; TRK: paso resaltado, $FF ninguno
 
 .bss
 v_stage:   .res 3          ; 0 nada, 1 ataque, 2 caida, 3 soltar
@@ -121,15 +130,16 @@ v_outl:    .res 3
 v_outh:    .res 3
 v_vol:     .res 3
 lasthi:    .res 3
-led:       .res 11
+led:       .res 19
 lb_hi:     .res 2
 lb_lo:     .res 2
 dirty:     .res 32         ; 30 filas de texto y 2 de atributos
-curx:      .res 7
-cury:      .res 7
+curx:      .res 8
+cury:      .res 8
 last_note: .res 3
 last_inst: .res 3
 clip_ok:   .res 1
+dnum:      .res 1          ; patrones de la demo que se carga
 
 LBUF = $0300               ; dos lineas de 32 tiles
 OAM = $0200
@@ -143,7 +153,7 @@ s_swing:   .res 1
 s_len:     .res 1
 s_pad:     .res 1
 s_name:    .res 8
-s_inst:    .res 64         ; 8 instrumentos x 8 parametros
+s_inst0:   .res 64         ; instrumentos 0-7 como vienen en la cabecera (ver s_inst)
 s_plen:    .res 32         ; pasos de cada patron
 s_mix:     .res 11         ; atenuacion de cada pista, 0 = volumen maximo
            .res 5
@@ -196,6 +206,7 @@ start:
 @w2:
   bit $2002
   bpl @w2
+  jsr go_splash
   ; paletas
   lda #$3F
   sta $2006
@@ -230,6 +241,8 @@ start:
   sta lasthi
   sta lasthi+1
   sta lasthi+2
+  sta g_room
+  sta trkbar
   lda #$5A
   sta rng
   ldx #2
@@ -262,7 +275,24 @@ start:
   bne @nosong
   dex
   bpl @mg
-  bmi @ok
+  lda i_mag                ; guardada antes de la 2.0: 8 instrumentos y una pagina de bateria
+  cmp #'1'
+  bne @in
+  lda i_mag+1
+  cmp #'6'
+  beq @i16
+@in:
+  jsr inst_init
+@i16:
+  lda x_mag
+  cmp #'P'
+  bne @xn
+  lda x_mag+1
+  cmp #'2'
+  beq @ok
+@xn:
+  jsr ext_clear
+  jmp @ok
 @nosong:
   lda #0
   jsr load_demo
@@ -330,6 +360,7 @@ count_frame:
   bpl @w
   rts
 
+.bank 7
 ; ------------------------------------------------------------
 ;  Bucle principal
 ; ------------------------------------------------------------
@@ -338,7 +369,7 @@ main:
   bne main
   lda rmode
   beq @text
-  jmp race_frame
+  jmp !race_frame
 @text:
   lda frame                ; refresca la paleta: un estado guardado puede traer otra
   and #31
@@ -347,14 +378,15 @@ main:
   sta palq
 @np:
   jsr read_pad
-  jsr update
+  jsr !update
   lda rmode                ; recien empieza la carrera
   beq @spr
   jmp main
 @spr:
-  jsr sprites
-  jsr draw_lines
-  jsr vu_frame
+  jsr !room_check
+  jsr !sprites
+  jsr !draw_lines
+  jsr !vu_frame
   lda #1
   sta nmi_ready
   jmp main
@@ -415,10 +447,22 @@ pad_once:
   bcc @l
   rts
 
+.bank 0
 ; ------------------------------------------------------------
 ;  Logica de la interfaz
 ; ------------------------------------------------------------
 update:
+  lda rl_new
+  beq @nr
+  lda #0
+  sta rl_new
+  lda scr
+  cmp #7
+  bne @nr
+  jsr roll_focus
+  jsr roll_dirty
+@nr:
+  jsr trk_follow
   ; el estado de reproduccion cambia el encabezado
   lda play
   cmp wasplay
@@ -459,6 +503,33 @@ update:
   pha
   rts                      ; salta a la pantalla
 
+; TRK: el paso que suena va resaltado
+trk_follow:
+  lda scr
+  cmp #1
+  bne @x
+  ldx #$FF
+  lda play
+  beq @s
+  lda vis_pat
+  cmp cur_pat
+  bne @s
+  ldx vis_step
+@s:
+  cpx trkbar
+  beq @x
+  lda #1
+  ldy trkbar
+  bmi @n
+  sta dirty+7,y
+@n:
+  stx trkbar
+  cpx #0
+  bmi @x
+  sta dirty+7,x
+@x:
+  rts
+
 games:
   lda g_mode
   bne @1
@@ -468,6 +539,13 @@ games:
   bne @2
   jmp u_result
 @2:
+  cmp #4
+  bne @3
+  lda new                  ; ABOUT: A o B vuelve al menu
+  and #B_A+B_B
+  bne @menu
+  rts
+@3:
   lda new
   and #B_B
   bne @menu
@@ -490,6 +568,7 @@ sel_combo:
   ldx tab_prev,y
 @setscr:
   stx scr
+  stx rl_new
   lda #0
   sta confirm
   sta scrx
@@ -534,6 +613,12 @@ sel_combo:
   iny
   cpy #PATSIZE
   bne @cp
+  jsr clip_ptr
+@cp2:
+  lda (sptr),y
+  sta clip2,y
+  dey
+  bpl @cp2
   lda #1
   sta clip_ok
   rts
@@ -551,13 +636,31 @@ sel_combo:
   iny
   cpy #PATSIZE
   bne @ps
+  jsr clip_ptr
+@ps2:
+  lda clip2,y
+  sta (sptr),y
+  dey
+  bpl @ps2
   jmp pat_dirty
 @7:
+  rts
+
+clip_ptr:                  ; sptr = segunda pagina del patron, Y = 31
+  ldx cur_pat
+  lda pat2_lo,x
+  sta sptr
+  lda pat2_hi,x
+  sta sptr+1
+  ldy #31
   rts
 
 toggle_mute:
   lda scr
   beq @seq
+  ldx rl_trk
+  cmp #7
+  beq @rol
   ldx cury+6
   cmp #6
   beq @mx
@@ -566,14 +669,23 @@ toggle_mute:
   lda curx+1               ; pantalla NOTE: pista de la columna
   jsr div5
   jmp @mel
+@rol:
+  txa
+  bpl @mel
 @seq:
   ldx cury
 @mx:
   cpx #8
   bcs @m2
   lda bits,x
+  bit drpg
+  bmi @p2
   eor mute_d
   sta mute_d
+  jmp all_dirty
+@p2:
+  eor mute_x
+  sta mute_x
   jmp all_dirty
 @m2:
   txa
@@ -588,6 +700,7 @@ toggle_mute:
 @no:
   rts
 
+.bank 7
 toggle_play:
   lda play
   beq @go
@@ -597,10 +710,13 @@ toggle_play:
   sta a_step
   lda scr
   ldx #0
+  cmp #7
+  beq @pt
   cmp #5                   ; en GAME y MIX suena la cancion desde el principio
   bcs @pos
   cmp #3
   beq @song
+@pt:
   lda cur_pat
   sta a_pat
   ldx #1
@@ -669,8 +785,31 @@ set_ptr:
   sta ptr
   lda pat_hi,x
   sta ptr+1
+  lda drpg
+  bne @p2
+  lda ptr
+  sta dptr
+  lda ptr+1
+  sta dptr+1
+  rts
+@p2:
+  lda pat2_lo,x
+  sta dptr
+  lda pat2_hi,x
+  sta dptr+1
   rts
 
+; fila A de la pantalla (0-10) -> fila del motor (0-18). Conserva X e Y
+lane_ix:
+  cmp #8
+  bcs @x
+  bit drpg
+  bpl @x
+  adc #LANE2               ; C = 0
+@x:
+  rts
+
+.bank 0
 ; Mueve el cursor. tmp0 = max x, tmp1 = max y. Da la vuelta en los bordes.
 move:
   ldx scr
@@ -712,6 +851,27 @@ move:
 @4:
   rts
 
+; mueve el cursor en SEQ y MIX. Al pasar de la ultima fila o de la primera cambia la pagina de bateria
+lane_move:
+  ldx scr
+  lda cury,x
+  sta tmp2
+  jsr move
+  lda cury,x
+  sec
+  sbc tmp2
+  cmp #10
+  beq @t
+  cmp #$F6                 ; -10
+  bne @x
+@t:
+  lda drpg
+  eor #$80
+  sta drpg
+  jmp all_dirty
+@x:
+  rts
+
 ; --- pantalla SEQ -------------------------------------------
 u_seq:
   jsr set_ptr
@@ -722,7 +882,7 @@ u_seq:
   sta tmp0
   lda #10
   sta tmp1
-  jsr move
+  jsr lane_move
   lda new
   bmi @a
   lda #1                   ; la nota bajo el cursor se muestra a la derecha
@@ -735,9 +895,9 @@ u_seq:
   cpx #8
   bcs @mel
   ldy curx
-  lda (ptr),y
+  lda (dptr),y
   eor bits,x
-  sta (ptr),y
+  sta (dptr),y
   and bits,x
   bne @prev
   tya                      ; al quitar el paso se quita el acento
@@ -745,13 +905,15 @@ u_seq:
   tay
   lda bits,x
   eor #$FF
-  and (ptr),y
-  sta (ptr),y
+  and (dptr),y
+  sta (dptr),y
   jmp seq_row_dirty
 @prev:
   lda play
   bne @np
-  stx pv_req
+  txa
+  jsr lane_ix
+  sta pv_req
 @np:
   jmp seq_row_dirty
 @mel:
@@ -775,18 +937,20 @@ u_seq:
   beq @x
   ldx cury
   ldy curx
-  lda (ptr),y
+  lda (dptr),y
   and bits,x
   beq @x
   tya
   ora #16
   tay
-  lda (ptr),y
+  lda (dptr),y
   eor bits,x
-  sta (ptr),y
+  sta (dptr),y
   lda play
   bne @np2
-  stx pv_req
+  txa
+  jsr lane_ix
+  sta pv_req
 @np2:
   jmp seq_row_dirty
 @x:
@@ -969,11 +1133,11 @@ u_note:
   lda tmp3
   cmp #1
   bne @f2
-  jsr plus16               ; instrumento 0-7
+  jsr plus16               ; instrumento 0-F
   lda (ptr),y
   clc
   adc tmp2
-  and #7
+  and #15
   sta tmp0
   lda (ptr),y
   and #$F0
@@ -984,7 +1148,7 @@ u_note:
   jsr div5
   tax
   pla
-  and #7
+  and #15
   sta last_inst,x
   jmp note_dirty
 @f2:
@@ -1063,10 +1227,19 @@ u_syn:
   lda pad
   and #B_B
   bne @edit
-  lda #7
+  lda #15
   sta tmp0
+  lda #7
   sta tmp1
+  lda curx+2
+  pha
   jsr move
+  pla
+  eor curx+2
+  and #8
+  beq @pg                  ; 0-7 y 8-F van en dos paginas
+  jmp all_dirty
+@pg:
   lda new
   bmi @prev
   jmp @dirty
@@ -1215,14 +1388,50 @@ u_demo:
   lda new
   and #$0F
   beq @a
-  lda #0
-  sta confirm
-  sta tmp0
-  lda #NDEMOS
-  sta tmp1
-  jsr move
+  ldx #0
+  stx confirm
+  ldx cury+4
+  lsr a
+  bcs @right
+  lsr a
+  bcs @left
+  lsr a
+  bcs @down
+  dex
+  bpl @set
+  ldx #NDEMOS
+  bne @set
+@down:
+  inx
+  cpx #NDEMOS+1
+  bcc @set
+  ldx #0
+  beq @set
+@left:
+  txa
+  sbc #8                   ; C = 1
+  bcc @a
+  tax
+  bcs @set
+@right:
+  txa                      ; pagina siguiente, si hay
+  and #$F8
+  cmp #NDEMOS&$F8
+  bcs @a
+  txa
+  adc #8
+  tax
+  cpx #NDEMOS+1
+  bcc @set
+  ldx #NDEMOS
+@set:
+  stx cury+4
+  ldx #12
   lda #1
-  sta dirty+16
+@l:
+  sta dirty+4,x
+  dex
+  bpl @l
   rts
 @a:
   lda new
@@ -1242,6 +1451,7 @@ u_demo:
   sta confirm
   jmp all_dirty
 
+.bank 7
 ; Carga la demo A (NDEMOS = cancion vacia) en la RAM con bateria
 load_demo:
   pha
@@ -1250,6 +1460,8 @@ load_demo:
   sta s_magic              ; si se apaga a mitad de la carga no queda una cancion rota
   sta mute_d
   sta mute_m
+  sta mute_x
+  sta drpg
   sta cur_pat
   sta vis_pat
   sta vis_pos
@@ -1268,14 +1480,18 @@ load_demo:
   inc ptr+1
   dex
   bne @clr
+  jsr ext_clear
   pla
   tax
+  lda demo_b,x
+  jsr bank_set
   lda demo_lo,x
   sta sptr
   lda demo_hi,x
   sta sptr+1
   lda demo_n,x
   sta tmp0
+  sta dnum
   ldy #4
 @hd:
   lda (sptr),y
@@ -1297,29 +1513,100 @@ load_demo:
   iny
   cpy #PATSIZE
   bne @pl
-  lda sptr
-  clc
-  adc #PATSIZE
-  sta sptr
-  bcc @c1
-  inc sptr+1
-@c1:
-  lda ptr
-  clc
-  adc #PATSIZE
-  sta ptr
-  bcc @c2
-  inc ptr+1
-@c2:
+  lda #PATSIZE
+  jsr @step
   dec tmp0
   jmp @pat
 @end:
+  lda s_pad                ; 1 = trae la segunda pagina de bateria y sus volumenes
+  beq @one
+  lda #0
+  sta s_pad
+  sta ptr
+  lda #>s_pat2
+  sta ptr+1
+  lda dnum
+  sta tmp0
+@p2:
+  ldy #31
+@pb:
+  lda (sptr),y
+  sta (ptr),y
+  dey
+  bpl @pb
+  lda #32
+  jsr @step
+  dec tmp0
+  bne @p2
+  ldy #7
+@m2:
+  lda (sptr),y
+  sta s_mix2,y
+  dey
+  bpl @m2
+@one:
+  lda #0
+  jsr bank_set
   ldx #3
 @mg:
   lda magic,x
   sta s_magic,x
   dex
   bpl @mg
+  jmp inst_init
+@step:                     ; origen y destino avanzan A
+  tay
+  clc
+  adc sptr
+  sta sptr
+  bcc @c1
+  inc sptr+1
+@c1:
+  tya
+  clc
+  adc ptr
+  sta ptr
+  bcc @c2
+  inc ptr+1
+@c2:
+  rts
+
+; segunda pagina de bateria vacia y a todo volumen
+ext_clear:
+  ldx #0
+  txa
+@l:
+  sta s_pat2,x
+  sta s_pat2+256,x
+  sta s_pat2+512,x
+  sta s_pat2+768,x
+  inx
+  bne @l
+  ldx #7
+@m:
+  sta s_mix2,x
+  dex
+  bpl @m
+  lda #'P'
+  sta x_mag
+  lda #'2'
+  sta x_mag+1
+  rts
+
+; los 16 instrumentos: 0-7 de la cabecera de la cancion y 8-F de fabrica
+inst_init:
+  ldx #63
+@l:
+  lda s_inst0,x
+  sta s_inst,x
+  lda def_inst,x
+  sta s_inst+64,x
+  dex
+  bpl @l
+  lda #'1'
+  sta i_mag
+  lda #'6'
+  sta i_mag+1
   rts
 
 ; --- marcas de redibujado -----------------------------------
@@ -1341,6 +1628,12 @@ pat_dirty:                 ; cambio de patron
   lda scr
   cmp #2
   bcc all_dirty
+  cmp #7
+  bne @s
+  lda #1                   ; el bucle principal vuelve a centrar el piano roll
+  sta rl_new
+  bne all_dirty
+@s:
   cmp #3
   bne @x
   lda #1
@@ -1348,6 +1641,7 @@ pat_dirty:                 ; cambio de patron
 @x:
   rts
 
+.bank 0
 ; ------------------------------------------------------------
 ;  Dibujo: hasta 2 lineas de texto por cuadro
 ; ------------------------------------------------------------
@@ -1429,6 +1723,8 @@ at_x:
 putc:
   sec
   sbc #32
+  bit g_room               ; en un cuarto solo hay letras blancas
+  bpl putt
   clc
   adc col
 putt:
@@ -1529,7 +1825,7 @@ build:
   jeq b_help
   cmp #30
   jcs b_attr
-  cmp #4
+  cmp #3
   bcs @c
   rts
 @c:
@@ -1545,7 +1841,9 @@ build:
   jeq b_demo
   dex
   jeq b_game
-  jmp b_mix
+  dex
+  jeq b_mix
+  jmp b_roll
 @seq:
   jmp b_seq
 
@@ -1584,6 +1882,10 @@ b_title:
   jmp puts
 
 b_tabs:
+  lda g_room               ; el juego usa toda la pantalla
+  bmi @on
+  rts
+@on:
   lda #1
   jsr at_x
   lda #<t_tabs
@@ -1610,7 +1912,7 @@ b_tabs:
   jsr skipstr
   inc tmp2
   lda tmp2
-  cmp #7
+  cmp #8
   bcc @l
   rts
 
@@ -1622,6 +1924,10 @@ b_help:
   lda #>t_help
   sta sptr+1
   ldy scr
+  cpy #7
+  bne @r
+  ldy #10
+@r:
   cpy #5
   bne @h
   ldx g_mode
@@ -1635,7 +1941,7 @@ b_help:
 ; --- SEQ -----------------------------------------------------
 b_seq:
   lda dscan
-  cmp #4
+  cmp #3
   bne @lanes
   lda #GRAY
   sta col
@@ -1645,14 +1951,16 @@ b_seq:
   sta sptr
   lda #>t_steps
   sta sptr+1
-  jmp puts
+  jsr puts
+  jmp page_tag
 @lanes:
   sec
-  sbc #5
+  sbc #4
   cmp #16
   bcc @drum
-  beq @blank
-  sbc #1                   ; la fila vacia separa baterias y melodia
+  cmp #18
+  bcc @blank
+  sbc #2                   ; dos filas vacias separan baterias y melodia
   cmp #22
   bcs @blank
 @drum:
@@ -1673,25 +1981,7 @@ b_seq:
   bne @cells
   ; nombre de la fila
   lda tmp1
-  jsr is_muted
-  beq @w
-  lda #GRAY
-@w:
-  sta col
-  lda #2
-  jsr at_x
-  lda tmp1
-  asl a
-  asl a
-  tay
-  lda #4
-  sta tmp3
-@nm:
-  lda lane_names,y
-  jsr putc
-  iny
-  dec tmp3
-  bne @nm
+  jsr lane_label
   lda tmp1
   jsr is_muted
   beq @cells
@@ -1716,13 +2006,13 @@ b_seq:
   sta lbit
 @dl:
   ldy lstep
-  lda (ptr),y
+  lda (dptr),y
   and lbit
   beq @off
   tya
   ora #16
   tay
-  lda (ptr),y
+  lda (dptr),y
   and lbit
   beq @on
   lda #198
@@ -1791,6 +2081,49 @@ b_seq:
 @x:
   rts
 
+page_tag:                  ; pagina de bateria
+  lda #GRAY
+  sta col
+  lda #2
+  jsr at_x
+  lda drpg
+  asl a
+  lda #'1'
+  adc #0
+  jsr putc
+  lda #'/'
+  jsr putc
+  lda #'2'
+  jmp putc
+
+; nombre de la fila tmp1 en la columna 2, con el color de su paleta, o gris si esta en silencio
+lane_label:
+  lda tmp1
+  jsr is_muted
+  beq @c
+  lda #GRAY
+  bne @w
+@c:
+  lda #RED
+@w:
+  sta col
+  lda #2
+  jsr at_x
+  lda tmp1
+  jsr lane_ix
+  asl a
+  asl a
+  tay
+  lda #4
+  sta tmp3
+@nm:
+  lda lane_names,y
+  jsr putc
+  iny
+  dec tmp3
+  bne @nm
+  rts
+
 off_tile:
   lda lstep
   cmp lplen
@@ -1812,7 +2145,12 @@ is_muted:
   cpy #8
   bcs @m
   lda bits,y
+  bit drpg
+  bmi @p2
   and mute_d
+  rts
+@p2:
+  and mute_x
   rts
 @m:
   lda bits-8,y
@@ -1865,7 +2203,7 @@ b_note:
   lda dscan
   cmp #5
   bne @1
-  lda #GRAY
+  lda #RED
   sta col
   lda #1
   jsr at_x
@@ -1923,6 +2261,11 @@ b_note:
   bne @c
   ldy #WHITE
 @c:
+  lda lstep
+  cmp trkbar
+  bne @c2
+  ldy #RED
+@c2:
   sty col
   lda #1
   jsr at_x
@@ -1963,6 +2306,12 @@ b_note:
   ldy #GRAY
   sty col
 @full:
+  ldy lstep                ; paso que suena: todo con el color de la pista
+  cpy trkbar
+  bne @nb
+  ldy #RED
+  sty col
+@nb:
   ldy tmp1
   jsr putnote
   ldy lbit
@@ -1971,7 +2320,17 @@ b_note:
   lda (ptr),y
   sta tmp2
   inx
+  lda col                  ; el instrumento, con el color de la pista si hay nota
+  pha
+  bne @ig
+  lda #RED
+  sta col
+@ig:
+  lda tmp2
   jsr puthex
+  pla
+  sta col
+  lda tmp2
   lda tmp2
   lsr a
   lsr a
@@ -2016,6 +2375,11 @@ b_syn:
   sta sptr
   lda #>t_inst
   sta sptr+1
+  jsr syn_page
+  beq @p0
+  ldy #1
+  jsr skipstr
+@p0:
   jmp puts
 @1:
   cmp #25
@@ -2055,6 +2419,14 @@ b_syn:
   lda #RED
   sta col
   inx
+  lda #8
+  sta tmp3
+  jsr syn_page
+  asl a
+  asl a
+  asl a
+  ora tmp2
+  sta tmp2
 @v:
   ldy tmp2
   lda s_inst,y
@@ -2065,9 +2437,14 @@ b_syn:
   clc
   adc #8
   sta tmp2
-  cmp #64
-  bcc @v
+  dec tmp3
+  bne @v
 @x:
+  rts
+; A = 8 si se ven los instrumentos 8-F
+syn_page:
+  lda curx+2
+  and #8
   rts
 
 ; --- SONG ----------------------------------------------------
@@ -2177,23 +2554,53 @@ b_song:
 ; --- DEMO ----------------------------------------------------
 b_demo:
   lda dscan
-  cmp #5
-  bcc @x
+  cmp #4
+  beq @page
   cmp #16
   beq @msg
   cmp #18
-  bcs @info
+  jcs @info
   sbc #4                   ; C=0: resta 5
+  cmp #8
+  jcs @x
+  sta tmp1
+  lda cury+4
+  and #$F8
+  ora tmp1
   cmp #NDEMOS+1
-  bcs @x
+  jcs @x
   tay
-  lda #<t_demo
+  lda demt_lo,y
   sta sptr
-  lda #>t_demo
+  lda demt_hi,y
   sta sptr+1
-  jsr skipstr
   lda #3
   jsr at_x
+  jmp puts
+@page:
+  lda #GRAY
+  sta col
+  lda #<t_page
+  sta sptr
+  lda #>t_page
+  sta sptr+1
+  lda #1
+  jsr at_x
+  jsr puts
+  lda cury+4
+  lsr a
+  lsr a
+  lsr a
+  clc
+  adc #1
+  jsr puthex
+  ldy #1
+  jsr skipstr
+  jsr puts
+  lda #NDEMOS/8+1
+  jsr puthex
+  ldy #1
+  jsr skipstr
   jmp puts
 @msg:
   lda #RED
@@ -2208,6 +2615,7 @@ b_demo:
   jsr at_x
   jmp puts
 @info:
+  sec
   sbc #18
   cmp #8
   bcs @x
@@ -2228,6 +2636,7 @@ b_demo:
 ; ------------------------------------------------------------
 ;  Sprites: cursor, cabezal, leds y botella
 ; ------------------------------------------------------------
+.bank 7
 ; tmp0 = x, tmp1 = y, tmp2 = tile, tmp3 = paleta
 spr:
   ldx oamx
@@ -2247,20 +2656,23 @@ spr:
   inx
   stx oamx
   rts
+.bank 0
 
 sprites:
   jsr oam_clear
+  lda g_room               ; en un cuarto se confundiria con las que caen
+  jpl @tab
   ; botella: salta con cada negra
   lda #247
   sta tmp0
-  lda #6
+  lda #208                 ; abajo a la derecha
   sta tmp1
   lda play
   beq @still
   lda vis_step
   and #3
   bne @still
-  lda #3
+  lda #205
   sta tmp1
 @still:
   lda #7
@@ -2274,6 +2686,7 @@ sprites:
   sta tmp1
   inc tmp2
   jsr spr
+@tab:
   ldx scr
   beq s_seq
   dex
@@ -2285,8 +2698,13 @@ sprites:
   dex
   jeq s_demo
   dex
-  jeq s_game
-  jmp spr_mix
+  bne @ng
+  jsr s_game
+  jmp walker
+@ng:
+  dex
+  jeq spr_mix
+  jmp s_roll
 
 s_seq:
   lda curx
@@ -2329,10 +2747,10 @@ s_seq:
   sta tmp2
   lda #0
   sta tmp3
-  lda #34
+  lda #26
   sta tmp1
   jsr spr
-  lda #166
+  lda #158
   sta tmp1
   jsr spr
 @leds:
@@ -2344,7 +2762,10 @@ s_seq:
   sta tmp0
   ldy #10
 @l:
-  lda led,y
+  tya
+  jsr lane_ix
+  tax
+  lda led,x
   beq @n
   lda lane_y,y
   asl a
@@ -2358,6 +2779,26 @@ s_seq:
   rts
 
 s_note:
+  ldx #2                   ; una luz junto al nombre de cada columna
+  lda #40
+  sta tmp1
+  lda #6
+  sta tmp2
+  lda #0
+  sta tmp3
+@tl:
+  lda led+8,x
+  beq @tn
+  lda led_x,x
+  sta tmp0
+  txa
+  pha
+  jsr spr
+  pla
+  tax
+@tn:
+  dex
+  bpl @tl
   lda curx+1
   jsr div5
   asl a                    ; pista * 9
@@ -2425,6 +2866,7 @@ under:
 
 s_syn:
   lda curx+2
+  and #7
   sta tmp0
   asl a
   adc tmp0
@@ -2510,6 +2952,7 @@ s_song:
 
 s_demo:
   lda cury+4
+  and #7
   asl a
   asl a
   asl a
@@ -2524,6 +2967,7 @@ s_demo:
   sta tmp2
   jmp spr
 
+.bank 7
 ; ------------------------------------------------------------
 ;  NMI: video primero, audio siempre
 ; ------------------------------------------------------------
@@ -2678,21 +3122,168 @@ irq:
   rti
 
 .include "audio.asm"
-.include "game.asm"
-.include "race.asm"
-.include "mixer.asm"
+
+; pone el banco A en $8000. El NMI no lo toca: todo lo suyo esta en el banco fijo y en la RAM
+bank_set:
+  sta $E000
+  lsr a
+  sta $E000
+  lsr a
+  sta $E000
+  lsr a
+  sta $E000
+  lsr a
+  sta $E000
+  rts
+; vuelve al bucle principal con la interfaz a mano
+main0:
+  lda #0
+  jsr bank_set
+  jmp main
+go_splash:
+  lda #2
+  jsr bank_set
+  jsr !splash
+  lda #0
+  jmp bank_set
+
+; cuarto cargado: su mapa y sus atributos, directo a la memoria de video apagada
+room_vram:
+  lda #3
+  jsr bank_set
+  lda g_room
+  sta sptr+1
+  asl a
+  adc sptr+1
+  adc #$80
+  sta sptr+1
+  lda #0
+  sta sptr
+  bit $2002
+  lda #$20
+  sta $2006
+  lda #0
+  sta $2006
+  ldx #6*32                ; las filas de arriba, vacias
+@t:
+  sta $2007
+  dex
+  bne @t
+  ldx #3
+  ldy #0
+  jsr @copy                ; 704 = 512 + 192
+  ldy #0
+@m:
+  lda (sptr),y
+  sta $2007
+  iny
+  cpy #192
+  bne @m
+  lda #0                   ; filas 28 y 29
+  ldx #64
+@z:
+  sta $2007
+  dex
+  bne @z
+@a:
+  lda (sptr),y
+  sta $2007
+  iny
+  bne @a
+  lda #0
+  jmp bank_set
+@copy:
+  dex
+  beq @x
+@p:
+  lda (sptr),y
+  sta $2007
+  iny
+  bne @p
+  inc sptr+1
+  bne @copy
+@x:
+  rts
+
+; la fila A del cuarto en la linea que se esta armando, desde LBUF+X
+room_copy:
+  sta tmp0
+  lda #0
+  sta sptr
+  lda tmp0                 ; * 32
+  lsr a
+  ror sptr
+  lsr a
+  ror sptr
+  lsr a
+  ror sptr
+room_attrs:                ; 32 bytes desde A*256 + sptr
+  jsr room_base
+  lda #3
+  jsr bank_set
+  ldy #0
+@l:
+  lda (sptr),y
+  sta LBUF,x
+  inx
+  iny
+  cpy #32
+  bne @l
+  lda #0
+  jmp bank_set
+room_base:                 ; sptr+1 = A + principio del cuarto
+  sta sptr+1
+  lda g_room
+  asl a
+  adc g_room
+  adc sptr+1
+  adc #$80
+  sta sptr+1
+  rts
+
+go_race:
+  lda #1
+  jsr bank_set
+  jmp !race_start
+; desde la carrera: Select + izquierda / derecha
+far_combo:
+  lda #0
+  jsr bank_set
+  jmp !sel_combo
+
 .include "data.asm"
+.bank 0
+.include "game.asm"
+.include "mixer.asm"
+.include "roll.asm"
+.include "rooms.asm"
+.bank 2
+.include "splash.asm"
+.bank 1
+.include "race.asm"
+; Lo que se agrego en la 2.0 va detras de los records: las canciones viejas siguen valiendo
+.sram
+.org $7910
+i_mag:     .res 2          ; "16": s_inst vale
+.org $7920
+s_inst:    .res 128        ; 16 instrumentos x 8 parametros
+s_mix2:    .res 8          ; atenuacion de la segunda pagina de bateria
+x_mag:     .res 2          ; "P2": s_mix2 y s_pat2 valen
+.org $7A00
+s_pat2:    .res 1024       ; 32 patrones x (16 pasos + 16 acentos)
+clip2:     .res 32
 .include "../build/gen.asm"
 
-; Arranque del MMC1: el ultimo banco siempre es visible al encender,
-; asi que el mapper se configura desde aqui antes de saltar a $8000.
+; Arranque del MMC1. Cualquier banco puede aparecer en $C000 al encender: build.py copia
+; este final en todos, y el fijo queda puesto antes de saltar
+.bank 7
 .org $FF80
 reset:
   sei
   ldx #$FF
   txs
   stx $8000                ; reinicia el registro de desplazamiento
-  lda #%10010              ; 32 KB PRG, CHR en dos bancos de 4 KB, espejo vertical
+  lda #%11110              ; $C000 fijo en el ultimo banco, CHR en dos bancos de 4 KB, espejo vertical
   ldx #5
 @c:
   sta $8000
@@ -2716,6 +3307,6 @@ reset:
   sta $E000
   dex
   bne @p
-  jmp start
+  jmp !start
 .org $FFFA
   .word nmi, reset, irq

@@ -65,7 +65,8 @@ def enc(px):
     return bytes(lo + hi)
 
 
-def build():
+def build(extra=()):
+    """extra: tiles de sprites que van despues de los del juego. Devuelve (CHR, numero del primero)."""
     bg = []
     for color in (3, 1, 2):                       # blanco, gris, rojo
         bg += [glyph(h, color) for h in F]
@@ -77,6 +78,14 @@ def build():
     rail = [[0] * 8] * 3 + [[1] * 8] + [[0] * 8] * 4
     knob = [[0] * 8] + [[0, 3, 3, 3, 3, 3, 0, 0]] * 5 + [[0] * 8] * 2
     bg += [rail, knob]                                                        # 208 fader
+    key = lambda c, w: [[c] * w + [0] * (8 - w)] * 7 + [[0] * 8]
+    grid = lambda f: [[1 if x < 7 and y < 7 and f(x, y) else 0 for x in range(8)] for y in range(8)]
+    bg += [key(3, 7), key(1, 4)]                                              # 210 piano roll: teclas
+    bg += [grid(lambda x, y: 1), grid(lambda x, y: (x + y) % 2 == 0),         # 212 celda y celda del otro grupo; filas de teclas negras
+           grid(lambda x, y: (x + y) % 2 == 0 and y % 2), grid(lambda x, y: x % 3 == 1 and y % 3 == 1)]
+    note = [[2] * 7 + [0] for _ in range(7)] + [[0] * 8]
+    note[1][1:3] = note[2][1:3] = [3, 3]
+    bg += [note, [[0] * 8] * 2 + [[2] * 8] * 3 + [[0] * 8] * 3, grid(lambda x, y: x == 3 and y == 3)]     # 216 nota, cola y fuera del patron
     sp = [
         art([]),
         art(["xxxxxxxx", "x      x", "x      x", "x      x", "x      x", "x      x", "x      x", "x      x"]),   # 1 cursor alto
@@ -105,7 +114,11 @@ def build():
         art(["   oo", "   oo", "   xx", "   xx", "   xx", "   xx"]),                                             # 24 disparo
         art(["", "", "   xx", "  xoo", "   xo"]),                                                                  # 25 chispa
     ]
+    sp.append(art(["xxxxxxxx"] + ["x      x"] * 6 + ["xxxxxxxx"]))                                          # 26 cursor de 8x8
+    base = len(sp)
+    sp += extra
+    assert len(bg) <= 256 and len(sp) <= 256, (len(bg), len(sp))
     blank = [[0] * 8] * 8
     bg += [blank] * (256 - len(bg))
     sp += [blank] * (256 - len(sp))
-    return b"".join(enc(t) for t in bg + sp)
+    return b"".join(enc(t) for t in bg + sp), base

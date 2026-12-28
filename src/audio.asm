@@ -68,7 +68,7 @@ audio:
   dex
   bpl @v
   jsr voices_out
-  ldx #10
+  ldx #18
 @ld:
   lda led,x
   beq @ln
@@ -119,12 +119,18 @@ set_thr0a:
 
 ; ------------------------------------------------------------
 do_step:
+  lda #0
+  sta d_used
   ldx a_pat
   stx vis_pat
   lda pat_lo,x
   sta aptr
   lda pat_hi,x
   sta aptr+1
+  lda pat2_lo,x
+  sta xptr
+  lda pat2_hi,x
+  sta xptr+1
   lda a_pos
   sta vis_pos
   ldy a_step
@@ -144,6 +150,20 @@ do_step:
   pla
   jsr drum_hit
 @nodr:
+  ldy vis_step             ; segunda pagina. No cuenta para los juegos: ya caen botellas con la primera
+  lda mute_x
+  eor #$FF
+  and (xptr),y
+  beq @nox
+  pha
+  tya
+  ora #16
+  tay
+  lda (xptr),y
+  sta at1
+  pla
+  jsr drum_x
+@nox:
   ; melodia
   ldx #2
 @m:
@@ -208,12 +228,21 @@ do_preview:
   bmi @x
   lda #$FF
   sta pv_req
+  lda #0
+  sta d_used
+  cpx #LANE2
+  bcs @px
   cpx #8
   bcs @mel
   lda #$FF
   sta at1
   lda bits,x
   jmp drum_hit
+@px:
+  lda #$FF
+  sta at1
+  lda bits-LANE2,x
+  jmp drum_x
 @mel:
   txa
   sec
@@ -279,10 +308,20 @@ drum_hit:
   inx
   cpx #6
   bcc @n
-  bcs @tri
+  jmp @tri
 @nf:
   ldy nz_idx,x
+  lda nz_use,x             ; snare, clap y perc ocupan el ruido; un hat le deja lugar solo al crash
+  sta d_used
+  beq @wk
+  bpl @take
+@wk:
+  jsr ringing              ; hats y click del kick no cortan un crash recien golpeado
+  bcs @tri
+@take:
   sty n_lane
+  lda nz_bit,x
+  and at0
   and at1
   beq @soft
   lda #0
@@ -319,6 +358,9 @@ drum_hit:
   sta t_pos
   lda tr_lane,x
   sta t_lane
+  lda d_used
+  ora #2
+  sta d_used
   lda #1
   sta t_on
 @dmc:
@@ -341,6 +383,95 @@ drum_hit:
   lda #8
   sta dmc_t
 @x:
+  rts
+
+; C = 1 si todavia suena fuerte un crash. Conserva X e Y
+ringing:
+  lda n_on
+  beq @no
+  lda n_lane
+  cmp #LANE2+5
+  bne @no
+  lda n_pos
+  cmp #28                  ; 14 cuadros
+  bcs @no
+  sec
+  rts
+@no:
+  clc
+  rts
+
+; Segunda pagina: A = mascara de filas, at1 = acentos. Cada golpe toma el ruido y el triangle si quedaron libres
+drum_x:
+  sta at0
+  ldx #0
+@l:
+  lda x_bit,x
+  and at0
+  beq @next
+  ldy x_lane,x
+  lda #6
+  sta led,y
+  lda x_nz,x               ; ruido
+  bmi @tone
+  lda d_used
+  cpx #0                   ; el crash va primero y le gana a un hat
+  beq @cr
+  and #$81
+  bne @tone
+  jsr ringing
+  bcs @tone
+  bcc @nz
+@cr:
+  and #1
+  bne @tone
+@nz:
+  sty n_lane
+  lda d_used
+  ora #1
+  sta d_used
+  lda x_bit,x
+  and at1
+  beq @soft
+  lda #0
+  beq @st
+@soft:
+  lda #3
+@st:
+  sta n_att
+  ldy x_nz,x
+  lda nmac_lo,y
+  sta nptr
+  lda nmac_hi,y
+  sta nptr+1
+  lda #0
+  sta n_pos
+  lda #1
+  sta n_on
+@tone:
+  lda x_tr,x
+  bmi @next
+  tay
+  lda d_used
+  and #2
+  bne @next
+  lda d_used
+  ora #2
+  sta d_used
+  lda tmac_lo,y
+  sta tptr
+  lda tmac_hi,y
+  sta tptr+1
+  lda #0
+  sta t_pos
+  lda x_lane,x
+  sta t_lane
+  lda #1
+  sta t_on
+@next:
+  inx
+  cpx #8
+  jne @l
   rts
 
 ; ------------------------------------------------------------
@@ -419,7 +550,7 @@ trig:
   lda at1
   sta v_note,x
   lda at_inst
-  and #7
+  and #15
   asl a
   asl a
   asl a
@@ -792,7 +923,13 @@ drums_out:
   sta at0                  ; volumen del mixer
   sty n_pos
   ldx n_lane
+  cpx #LANE2
+  bcs @m2
   lda s_mix,x
+  bcc @mv
+@m2:
+  lda s_mix2-LANE2,x
+@mv:
   eor #15
   asl a
   asl a

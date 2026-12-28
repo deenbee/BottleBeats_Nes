@@ -31,7 +31,7 @@ u_mix:
   lda new
   and #B_U+B_D
   beq @a
-  jsr move
+  jsr lane_move
 @a:
   lda new
   bpl @vol
@@ -43,20 +43,23 @@ u_mix:
   ; silencia todo menos esta pista; si ya estaba asi, devuelve todas
   lda #$FF
   sta tmp0
+  sta tmp2
   lda #7
   sta tmp1
-  lda cury+6
-  cmp #8
+  ldx cury+6
+  cpx #8
   bcs @sm
-  tax
   lda bits,x
   eor #$FF
+  bit drpg
+  bmi @s2
   sta tmp0
   jmp @sc
+@s2:
+  sta tmp2
+  jmp @sc
 @sm:
-  sbc #8
-  tax
-  lda bits,x
+  lda bits-8,x
   eor #7
   sta tmp1
 @sc:
@@ -66,38 +69,72 @@ u_mix:
   lda tmp1
   cmp mute_m
   bne @ss
+  lda tmp2
+  cmp mute_x
+  bne @ss
   lda #0
   sta tmp0
   sta tmp1
+  sta tmp2
 @ss:
   lda tmp0
   sta mute_d
   lda tmp1
   sta mute_m
+  lda tmp2
+  sta mute_x
   jmp all_dirty
 @vol:
-  ldx cury+6
+  lda cury+6
+  jsr mix_row
   lda fixed,x              ; triangle y DMC no tienen control de volumen
   bne @x
+  ldy #0
   lda new
   and #B_R
   beq @1
-  lda s_mix,x
+  sec
+  lda (sptr),y
   beq @1
-  dec s_mix,x
+  sbc #1
+  sta (sptr),y
 @1:
   lda new
   and #B_L
   beq @2
-  lda s_mix,x
+  lda (sptr),y
   cmp #15
   bcs @2
-  inc s_mix,x
+  adc #1
+  sta (sptr),y
 @2:
+  ldx cury+6
   ldy lane_y,x
   lda #1
   sta dirty,y
   sta dirty+1,y
+@x:
+  rts
+
+; sptr = atenuacion de la fila A de la pantalla, X = fila del motor
+mix_row:
+  jsr lane_ix
+  tax
+  clc
+  adc #<s_mix
+  sta sptr
+  lda #>s_mix
+  adc #0
+  sta sptr+1
+  cpx #LANE2
+  bcc @x
+  txa
+  clc
+  adc #<(s_mix2-LANE2)
+  sta sptr
+  lda #>(s_mix2-LANE2)
+  adc #0
+  sta sptr+1
 @x:
   rts
 
@@ -106,6 +143,8 @@ b_mix:
   lda dscan
   ldy #10
 @f:
+  cmp #3
+  jeq page_tag
   cmp lane_y,y
   beq @top
   dey
@@ -121,9 +160,11 @@ b_mix:
   rts
 @bot:
   ; fader
-  lda fixed,y
-  bne @x
   sty tmp2
+  tya
+  jsr mix_row
+  lda fixed,x
+  bne @x
   lda #VU_COL
   jsr at_x
   ldy #16
@@ -132,8 +173,8 @@ b_mix:
   jsr putt
   dey
   bne @fl
-  ldy tmp2
-  lda s_mix,y
+  ldy #0
+  lda (sptr),y
   eor #15
   clc
   adc #VU_COL
@@ -144,32 +185,21 @@ b_mix:
   rts
 @top:
   sty tmp1
-  tya
-  jsr is_muted
-  beq @w
-  lda #GRAY
-@w:
-  sta col
-  lda #2
-  jsr at_x
-  lda tmp1
-  asl a
-  asl a
-  tay
-  lda #4
-  sta tmp3
-@nm:
-  lda lane_names,y
-  jsr putc
-  iny
-  dec tmp3
-  bne @nm
+  jsr lane_label
   ; volumen
+  lda #WHITE
+  sta col
   inx
-  ldy tmp1
-  lda fixed,y
+  stx tmp3
+  lda tmp1
+  jsr mix_row
+  lda fixed,x
+  php
+  ldx tmp3
+  plp
   bne @fix
-  lda s_mix,y
+  ldy #0
+  lda (sptr),y
   eor #15
   jsr puthex
   jmp @mt
@@ -222,24 +252,39 @@ vu_put:
   bne @l
   rts
 
-; Atributos de color (filas 30 y 31 de la tabla de nombres)
+; Atributos de color (filas 30 y 31 de la tabla de nombres): una tabla de 64 bytes por pantalla
 b_attr:
+  bit g_room
+  bmi @t
+  lsr a                    ; en un cuarto: 30 la primera mitad, 31 la segunda
+  lda #0
+  bcc @r
+  lda #32
+@r:
+  jmp room_attr
+@t:
+  pha
   ldx scr
-  cpx #6
-  beq @mix
-  rts                      ; la linea ya esta en cero: paleta 0
-@mix:
-  sec
-  sbc #30
-  asl a
-  asl a
-  asl a
-  asl a
-  asl a
-  tay
+  cpx #7
+  bne @s
+  txa                      ; ROL: una por pista
+  clc
+  adc rl_trk
+  tax
+@s:
+  lda attr_lo,x
+  sta sptr
+  lda attr_hi,x
+  sta sptr+1
+  pla
+  lsr a
+  ldy #0
+  bcc @go
+  ldy #32
+@go:
   jsr line_x
 @l:
-  lda mix_attr,y
+  lda (sptr),y
   sta LBUF,x
   inx
   iny
@@ -264,16 +309,20 @@ vu_frame:
   bpl @c
   lda n_on
   beq @nt
-  ldx n_lane
+  lda n_lane
+  jsr vis_lane
+  bcs @nt
   lda n_vol
   sta vin,x
 @nt:
   lda t_on
   beq @bass
-  ldx t_lane
+  lda t_lane
+  jsr vis_lane
+  bcs @dmc                 ; la bateria le quita el triangle al bajo
   lda #13
   sta vin,x
-  bne @dmc                 ; la bateria le quita el triangle al bajo
+  bne @dmc
 @bass:
   lda v_vol
   beq @dmc
@@ -282,6 +331,8 @@ vu_frame:
 @dmc:
   lda dmc_t
   beq @syn
+  lda drpg
+  bne @syn
   lda #15
   sta vin+7
 @syn:
@@ -385,6 +436,20 @@ vu_frame:
 @x:
   rts
 
+; fila del motor A -> X = fila de la pantalla. C = 1 si es de la otra pagina
+vis_lane:
+  ldx drpg
+  bne @2
+  tax
+  cmp #8
+  rts
+@2:
+  sec
+  sbc #LANE2
+  tax
+  cmp #8                   ; las de la primera quedan por encima de 8
+  rts
+
 spr_mix:
   ldx cury+6
   lda lane_y,x
@@ -400,13 +465,8 @@ spr_mix:
   sta tmp2
   jmp spr
 
-fixed:     .byte 1,0,0,0,0,1,0,1,1,0,0
-; columnas 10-19 verde (paleta 1), 20-23 amarillo (2), 24-25 rojo (0), filas 4 a 27
-mix_attr:  .byte 0,0,0,0,0,0,0,0
-           .byte 0,0,$44,$55,$55,$AA,0,0, 0,0,$44,$55,$55,$AA,0,0, 0,0,$44,$55,$55,$AA,0,0
-           .byte 0,0,$44,$55,$55,$AA,0,0, 0,0,$44,$55,$55,$AA,0,0, 0,0,$44,$55,$55,$AA,0,0
-           .byte 0,0,0,0,0,0,0,0
-; orden de las pestanas: SEQ TRK SYN MIX SONG DEMO GAME
-tab_ord:   .byte 0,1,2,6,3,4,5
-tab_next:  .byte 1,2,6,4,5,0,3
-tab_prev:  .byte 5,0,1,6,3,4,2
+fixed:     .byte 1,0,0,0,0,1,0,1,1,0,0, 0,1,1,1,0,0,0,1
+; orden de las pestanas: SEQ TRK ROL SYN MIX SONG DEMO GAME
+tab_ord:   .byte 0,1,7,2,6,3,4,5
+tab_next:  .byte 1,7,6,4,5,0,3,2
+tab_prev:  .byte 5,0,7,6,3,4,2,1

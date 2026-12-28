@@ -13,7 +13,7 @@ def check(name, got, want):
 
 
 def mix(**k):
-    return Nes(**k).press("S+R").wait(10).press("S+R").wait(10).press("S+R").wait(30)
+    return Nes(**k).press("S+R").wait(10).press("S+R").wait(10).press("S+R").wait(10).press("S+R").wait(30)
 
 
 # controles
@@ -48,7 +48,7 @@ assert full[0] > half[0] > 0 and full[1] > half[1] > 0
 check("volumen 0 calla", zero, (0, 0))
 
 # vumetros con la demo mas cargada: suben, bajan a cero al parar, sin perder cuadros ni salir del vblank
-n = Nes().press("S+L").wait(20).press("S+L").wait(20).press("U", "U", "A", "A").wait(20).press("S+L").wait(20).press("S+L").wait(40)
+n = Nes().press("S+L").wait(20).press("S+L").wait(20).press(*["D"] * 7, "A", "A").wait(20).press("S+L").wait(20).press("S+L").wait(40)
 n.read("scr", "scr").press("T").poke("a_pos", [4]).wait(5).miss(True)
 for i in range(60):
     n.wait(6).read(f"v{i}", "vu", 11).read(f"p{i}", "vpk", 11)
@@ -68,7 +68,7 @@ print("ok sin perder cuadros")
 
 def palette():
     """Una paleta ajena (estado guardado de una version anterior) se corrige sola en menos de un segundo."""
-    n = Nes().press("S+R", "S+R", "S+R").wait(30).read_palette("bien").palette([0x0F, 0x00, 0x16, 0x30] * 4)
+    n = Nes().press("S+R", "S+R", "S+R", "S+R").wait(30).read_palette("bien").palette([0x0F, 0x00, 0x16, 0x30] * 4)
     n.read_palette("mal").wait(45).read_palette("luego").run()
     assert n.mem["mal"] != n.mem["bien"] == n.mem["luego"], n.mem
     print("ok la paleta se recupera")

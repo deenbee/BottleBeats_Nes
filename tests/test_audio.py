@@ -51,7 +51,7 @@ assert wraps == 1, "la cancion no volvio al inicio"
 assert abs(bpm - song["bpm"]) < 0.25, bpm
 
 # --- sintesis simple a partir de los registros
-prg = open(ROM, "rb").read()[16:16 + 0x8000]
+prg = open(ROM, "rb").read()[16 + 0x18000:16 + 0x20000]
 by = {}
 for f, a, v in n.log:
     by.setdefault(f, []).append((a, v))

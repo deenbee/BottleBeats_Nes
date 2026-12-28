@@ -1,5 +1,8 @@
 """Ensamblador 6502 minimo (sintaxis parecida a ca65), sin dependencias.
 
+Bancos de 16 KB: .bank 0-6 ocupan $8000 y .bank 7 queda fijo en $C000. Usar desde un banco una etiqueta de
+otro que no sea el fijo es un error, salvo que se escriba con ! adelante (jsr !u_seq): el banco ya esta puesto.
+
 Soporta: etiquetas, @locales, NOMBRE = expr, .zeropage/.bss/.sram/.code,
 .res, .byte, .word, .align, .org, .include, y saltos largos jeq/jne/jcc/jcs/jmi/jpl.
 """
@@ -38,6 +41,7 @@ for n, o in dict(brk=0, php=8, clc=0x18, plp=0x28, sec=0x38, rti=0x40, pha=0x48,
 BR = dict(bpl=0x10, bmi=0x30, bvc=0x50, bvs=0x70, bcc=0x90, bcs=0xB0, bne=0xD0, beq=0xF0)
 LONG = {"j" + k[1:]: v ^ 0x20 for k, v in BR.items()}
 MNEM = {k[0] for k in M}
+LAST = 7                                        # banco fijo
 
 
 class AsmError(Exception):
@@ -83,6 +87,7 @@ class Assembler:
         self.lines = []
         self.sym = {}
         self.zpchoice = {}
+        self.symbank = {}
 
     def load(self, path):
         for n, l in enumerate(open(path, encoding="utf-8").read().split("\n"), 1):
@@ -112,9 +117,12 @@ class Assembler:
     def emit(self, *bs):
         if self.seg == "code" and self.final:
             for i, b in enumerate(bs):
-                a = self.pc["code"] + i - 0x8000
+                a = self.pc["code"] + i
+                if a >> 14 != (3 if self.bank == LAST else 2):
+                    raise AsmError(f"el banco {self.bank} se paso de tamano")
+                a = self.bank * 0x4000 + (a & 0x3FFF)
                 if self.used[a]:
-                    raise AsmError(f"solape en ${a + 0x8000:04X}")
+                    raise AsmError(f"solape en ${a:05X}")
                 self.out[a] = b & 255
                 self.used[a] = 1
         self.pc[self.seg] += len(bs)
@@ -122,8 +130,9 @@ class Assembler:
     def run(self, final):
         self.final = final
         self.pc = dict(zeropage=0x00, bss=0x0340, sram=0x6000, code=0x8000)
+        self.bank, self.pcs = 0, [0x8000] * LAST + [0xC000]
         self.seg, self.scope = "code", ""
-        self.out, self.used = bytearray(b"\xFF" * 0x8000), bytearray(0x8000)
+        self.out, self.used = bytearray(b"\xFF" * 0x20000), bytearray(0x20000)
         for i, (where, l) in enumerate(self.lines):
             try:
                 self.line(i, l)
@@ -132,12 +141,14 @@ class Assembler:
             except Exception as x:
                 raise SystemExit(f"{where}: {type(x).__name__} {x}\n    {l}")
 
-    def define(self, name, v):
+    def define(self, name, v, label=False):
         if self.final and self.sym.get(name) != v:
             raise AsmError(f"fase: {name} {self.sym.get(name)} -> {v}")
         if not self.final and name in self.sym:
             raise AsmError(f"duplicado: {name}")
         self.sym[name] = v
+        if label and self.seg == "code" and self.bank != LAST:
+            self.symbank[name] = self.bank
 
     def line(self, i, l):
         m = re.match(r"(@?\w+)\s*:(.*)", l)
@@ -147,7 +158,7 @@ class Assembler:
                 n = f"{self.scope}__{n[1:]}"
             else:
                 self.scope = n
-            self.define(n, self.pc[self.seg])
+            self.define(n, self.pc[self.seg], True)
             l = m.group(2).strip()
             if not l:
                 return
@@ -158,6 +169,10 @@ class Assembler:
         op, arg = p[0].lower(), (p[1].strip() if len(p) > 1 else "")
         if op in (".zeropage", ".bss", ".sram", ".code"):
             self.seg = op[1:]
+        elif op == ".bank":
+            self.pcs[self.bank] = self.pc["code"]
+            self.bank, self.seg = self.ev(arg, True), "code"
+            self.pc["code"] = self.pcs[self.bank]
         elif op == ".res":
             n = self.ev(arg, True)
             self.emit(*([0] * n)) if self.seg == "code" else self.pc.__setitem__(self.seg, self.pc[self.seg] + n)
@@ -180,6 +195,7 @@ class Assembler:
                 v = self.ev(a, self.final) or 0
                 self.emit(v, v >> 8)
         elif op in BR or op in LONG:
+            arg = self.near(arg)
             t = self.ev(arg, self.final)
             if op in LONG:
                 self.emit(LONG[op], 3, 0x4C, (t or 0), (t or 0) >> 8)
@@ -193,11 +209,20 @@ class Assembler:
         else:
             raise AsmError(f"no entiendo '{op}'")
 
+    def near(self, a):
+        if "!" in a:
+            return a.replace("!", "")
+        for n in re.findall(r"(?<![@$\w])[A-Za-z_]\w*", a) if self.final else ():
+            if self.symbank.get(n, self.bank) != self.bank:
+                raise AsmError(f"{n} esta en el banco {self.symbank[n]} y esto en el {self.bank}")
+        return a
+
     def instr(self, i, op, a):
         if not a:
             return self.emit(M[(op, "imp" if (op, "imp") in M else "acc")])
         if a.lower() == "a" and (op, "acc") in M:
             return self.emit(M[(op, "acc")])
+        a = self.near(a)
         if a[0] == "#":
             v = self.ev(a[1:], self.final) or 0
             if not -128 <= v <= 255:
