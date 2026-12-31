@@ -10,7 +10,8 @@ WK_FEET = 204
 .bss
 g_room:    .res 1          ; cuarto cargado, $FF ninguno
 wk_who:    .res 1          ; quien cruza
-wk_x:      .res 2          ; su posicion, en medios puntos
+wk_x:      .res 2          ; lo que avanzo desde su lado, en medios puntos
+wk_dir:    .res 1          ; 0 hacia la derecha, $40 hacia la izquierda (espejado)
 .code
 
 ; en cada cuadro: carga el cuarto que corresponde al nivel, o vuelve a los tiles de la interfaz
@@ -159,6 +160,12 @@ walk_in:                   ; el proximo, unos segundos antes de asomar
   sta wk_x
   lda #>-296
   sta wk_x+1
+  jsr random               ; 0 a 63: el sentido, al azar
+  and #1
+  beq @d
+  lda #$40
+@d:
+  sta wk_dir
   rts
 
 walker:
@@ -179,7 +186,7 @@ walker:
   bmi @draw
   cmp #2
   bcc @draw
-  ldx wk_who               ; salio por la derecha
+  ldx wk_who               ; salio por el otro lado
   inx
   cpx #WK_N
   bcc @who
@@ -256,10 +263,26 @@ walker:
   bne @off
   ldx tmp2
   lda wk_pal-WK_TILE,x
+  ora wk_dir               ; el mismo bit espeja el sprite
   sta tmp3
   lda oamx                 ; 0: ya no quedan sprites
   beq @off
+  bit wk_dir
+  bvs @left
   jsr spr
+  jmp @off
+@left:                     ; la misma cuenta, desde el borde derecho
+  lda tmp0
+  pha
+  lda #248
+  sec
+  sbc tmp0
+  bcc @l0
+  sta tmp0
+  jsr spr
+@l0:
+  pla
+  sta tmp0
 @off:
   inc tmp2
   lda tmp0

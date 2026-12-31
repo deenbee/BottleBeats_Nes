@@ -2,7 +2,9 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "tools")]
+import drums
 from nes import SYM, Nes, forget
 
 P2 = SYM["s_pat2"]
@@ -65,13 +67,14 @@ def together():
 def old():
     """Una cancion guardada con la 1.0: conserva todo, recibe los instrumentos 8-F y la segunda pagina vacia."""
     forget("vieja")
-    n = Nes().press("D", "R", "A").wait(5).poke("s_pat2", [255] * 40).poke("s_mix2", [15] * 8).poke("s_inst", [9] * 128)
-    n.poke("i_mag", [0, 0]).poke("x_mag", [0, 0]).wait(3).run(save="vieja")
-    n = Nes().read("p", "s_pat", 16).read("i", "s_inst", 128).read("i0", "s_inst0", 64).read("x", P2, 1024).read("m", "s_mix2", 8).run(save="vieja")
+    n = Nes().press("D", "R", "A").wait(5).poke("s_pat2", [255] * 40).poke("s_mix2", [15] * 8).poke("s_inst", [9] * 128).poke("s_drum", [3] * 128)
+    n.poke("i_mag", [0, 0]).poke("x_mag", [0, 0]).poke("d_mag", [0, 0]).wait(3).run(save="vieja")
+    n = Nes().read("p", "s_pat", 16).read("i", "s_inst", 128).read("i0", "s_inst0", 64).read("x", P2, 1024).read("m", "s_mix2", 8).read("d", "s_drum", 128).run(save="vieja")
     forget("vieja")
     m = n.mem
     check("cancion vieja", (m["p"][1] & 2, m["i"][:64] == m["i0"], m["i"][64:72], sum(m["x"]) + sum(m["m"])),
           (2, True, bytes([0, 13, 12, 15, 2, 0, 0, 0]), 0))
+    check("cancion vieja: bateria de fabrica", m["d"], bytes(drums.kit()))
 
 
 m, g = edit()

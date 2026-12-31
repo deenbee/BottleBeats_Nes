@@ -1,12 +1,14 @@
-"""Las 14 canciones demo del ROM.
+"""Las 17 canciones demo del ROM.
 
 Baterias: 'x' = paso, 'X' = paso con acento.
 Melodia: 16 celdas separadas por espacios:
     .            vacio          =            nota OFF
     C3:1         nota:instrumento (0-F)       C3:1/A37   con efecto (letra + 2 hex)
 Instrumento: ATTACK DECAY SUST VOLUME DUTY SWEEP VIBRATO DETUNE
+drums: sonidos de bateria distintos a los de fabrica (ver tools/drums.py)
 """
 LANES = ["KICK", "SNAR", "HATC", "HATO", "CLAP", "TOM", "PERC", "SMPL"]
+LANES2 = ["RIM", "COWB", "CONH", "CONL", "SHAK", "CRSH", "RIDE", "CLAV"]
 
 # ---------------------------------------------------------------- 1. Techno
 # Bateria, estructura y riff (C3 . D#2 . C3 C3 D#3 D#3) de "Demo - Techno" de Bottle Beats mini
@@ -428,9 +430,105 @@ TANGO = dict(name="TANGOBOT", bpm=120, swing=0, inst=[
     dict(G_C, BASS=gb("D1", "A1"), SYN2=gk("D4", "37"), SYN1=ph(3, "F5 . E5 . D5 . . . A4 . C#5 . D5 . = .")),
     ], order=[1, 1, 1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 7, 8, 9, 10, 7, 8, 9, 10, 3, 4, 5, 6, 7, 8, 9, 10])
 
-SONGS = [TECHNO, DNB, CHIP, ELECTRO, ACID, HOUSE, CUMBIA, BOSS, REGGAETON, SYNTHPOP, FUNK, TRANCE, LOFI, TANGO]
+# ---------------------------------------------------------------- 15. Candombe (La menor)
+# Chico en CONH (calla en cada tiempo), piano en TOM, repique en CONL y la madera en PERC
+def nb(r, f):
+    return ph(9, f"{r} . . {r} . . {f} . {r} . . . {f} . . .")
+
+
+def nk(n, f):
+    return ph("B", f". . {n}/A{f} . . {n}/A{f} . . . . {n}/A{f} . . {n}/A{f} . .")
+
+
+N_D = dict(PERC="X..X..X...X.X...", CONH=".xxX.xxX.xxX.xxX")
+N_P = dict(N_D, TOM="X.....x.X...x...", CONL="..x.x.....x.x..x")
+N_R = dict(N_D, TOM="X..x..x.X.x.x.x.", CONL="x.xXx.xXx.xXx.xX", SHAK="x...x...x...x...")
+CANDOMBE = dict(name="CANDOMBE", bpm=112, swing=2, drums=dict(PERC="WOODBLOCK", TOM="TOM FLOOR", CONH="CONGA SLAP", CONL="CONGA HIGH", SMPL=("GLASS", "TIMBALE", 8)), inst=[
+    [0, 7, 4, 15, 2, 0, 0, 0], [0, 9, 6, 11, 1, 0, 3, 0], [0, 6, 2, 9, 2, 0, 0, 0], [0, 8, 5, 10, 0, 0, 3, 1],
+    [0, 4, 0, 9, 0, 0, 0, 0], [0, 10, 9, 10, 2, 0, 4, 0], [2, 10, 8, 9, 1, 0, 3, 0], [0, 3, 0, 9, 0, 0, 0, 0]],
+    patterns=[
+    dict(PERC="X..X..X...X.X..."),
+    dict(N_D),
+    dict(N_P),
+    dict(N_P, BASS=nb("A1", "E1"), SYN2=nk("A3", "37")),
+    dict(N_P, BASS=nb("D1", "A1"), SYN2=nk("D4", "37")),
+    dict(N_P, BASS=nb("E1", "B1"), SYN2=nk("E3", "4A")),
+    dict(N_P, BASS=nb("A1", "E1"), SYN2=nk("A3", "37"), SYN1=ph(1, "E5 . . E5 . D5 C5 . D5 . . C5 . . A4 .")),
+    dict(N_P, BASS=nb("D1", "A1"), SYN2=nk("D4", "37"), SYN1=ph(1, "F5 . . F5 . E5 D5 . E5 . . D5 . . A4 .")),
+    dict(N_P, BASS=nb("E1", "B1"), SYN2=nk("E3", "4A"), SYN1=ph(1, "E5 . . D5 . B4 G#4 . B4 . . D5 . . B4 .")),
+    dict(N_P, CONL="..x.x.....x.xXXX", BASS=nb("A1", "E1"), SYN2=nk("A3", "37"), SYN1=ph(1, "C5 . . B4 . . A4/V34 . . . . . = . . .")),
+    dict(N_R, SMPL="x...............", CRSH="X...............", BASS=nb("F1", "C1"), SYN2=nk("F3", "47"), SYN1=ph(5, "A5 . . G5 . F5 . . C5 . . F5 . . A5 .")),
+    dict(N_R, BASS=nb("G1", "D1"), SYN2=nk("G3", "47"), SYN1=ph(5, "B5 . . A5 . G5 . . D5 . . G5 . . B5 .")),
+    dict(N_R, SMPL="..X..X..X.X.XXXX"),
+    ], order=[1, 2, 3, 3, 4, 5, 6, 4, 7, 8, 9, 10, 7, 8, 9, 10, 11, 12, 11, 12, 13, 13, 7, 8, 9, 10, 11, 12, 11, 12, 3, 13])
+
+
+# ---------------------------------------------------------------- 16. Salsa (Re menor: Dm Gm A7)
+# Clave 3-2, tumbao de congas, campana, cascara en RIDE y bajo anticipado
+def vb(r, f, n):
+    """El ultimo golpe ya es la raiz del acorde que viene."""
+    return ph(8, f". . . . . . {f} . . . . . {n} . . .") if r is None else ph(8, f"{r} . . . . . {f} . . . . . {n} . . .")
+
+
+def vm(a, b, c, d):
+    """Montuno: octavas y acorde partido."""
+    return ph(2, f"{a} . {b} {c} . {b} . {d} . {b} {c} . {b} . {d} .")
+
+
+V_D = dict(CLAV="X..X..X...X.X...", CONH="..x...X...x...X.", CONL="......xx......xx", SHAK="x.x.x.x.x.x.x.x.")
+V_C = dict(KICK="X.......X.......", CLAV="X..X..X...X.X...", COWB="X...x.x.X...x.x.", CONL="......xx......xx", CONH="..x.......x.....", RIDE="x...x.x.x...x.x.")
+V_1, V_2, V_3 = vm("D5", "F4", "A4", "D4"), vm("D5", "G4", "A#4", "D4"), vm("C#5", "G4", "A4", "E4")
+SALSA = dict(name="SALSABOT", bpm=96, swing=0, drums=dict(CONH="CONGA SLAP", COWB="AGOGO", SMPL=("TIMBALE", "VOICE HEY", 8)), inst=[
+    [0, 7, 4, 15, 2, 0, 0, 0], [0, 9, 7, 11, 2, 0, 3, 0], [0, 5, 3, 9, 1, 0, 0, 0], [0, 10, 8, 11, 1, 0, 2, 0],
+    [0, 4, 0, 9, 0, 0, 0, 0], [0, 10, 9, 10, 0, 0, 4, 1], [0, 7, 0, 9, 2, 0, 0, 0], [0, 3, 0, 9, 0, 0, 0, 0]],
+    patterns=[
+    dict(CLAV="X..X..X...X.X...", SYN2=V_1),
+    dict(V_D, SYN2=V_1),
+    dict(V_D, BASS=vb("D1", "A1", "G1"), SYN2=V_1),
+    dict(V_D, BASS=vb(None, "D1", "A1"), SYN2=V_2),
+    dict(V_D, BASS=vb(None, "E1", "A1"), SYN2=V_3),
+    dict(V_D, BASS=vb(None, "E1", "D1"), SYN2=V_3, SMPL="..........x.xxxx"),
+    dict(V_D, BASS=vb("D1", "A1", "G1"), SYN2=V_1, SYN1=ph(1, "A4 . D5 . F5 . . E5 . . D5 . . . A4 .")),
+    dict(V_D, BASS=vb(None, "D1", "A1"), SYN2=V_2, SYN1=ph(1, "A#4 . D5 . G5 . . F5 . . D5 . . . A#4 .")),
+    dict(V_D, BASS=vb(None, "E1", "A1"), SYN2=V_3, SYN1=ph(1, "C#5 . E5 . G5 . . F5 . . E5 . . . C#5 .")),
+    dict(V_D, BASS=vb(None, "E1", "D1"), SYN2=V_3, SYN1=ph(1, "E5 . . D5 . C#5 . . D5/V34 . . . . . = ."), SMPL="............xxxx"),
+    dict(V_C, CRSH="X...............", SMPL="X...............", BASS=vb("D1", "A1", "G1"), SYN2=V_1, SYN1=ph(3, "D5 . . F5 . . A5 . . . A5 . G5 . F5 .")),
+    dict(V_C, BASS=vb(None, "D1", "A1"), SYN2=V_2, SYN1=ph(3, "G5 . . A#5 . . D6 . . . A#5 . A5 . G5 .")),
+    dict(V_C, BASS=vb(None, "E1", "A1"), SYN2=V_3, SYN1=ph(3, "A5 . . G5 . . E5 . . . C#5 . E5 . G5 .")),
+    dict(V_C, BASS=vb(None, "E1", "D1"), SYN2=V_3, SYN1=ph(3, "F5 . . E5 . . D5 . . . . . = . . ."), SMPL="........x.x.xxxx"),
+    dict(CONH="..x...X...x..xX.", CONL="x...x.xxx...x.xx", CLAV="X..X..X...X.X...", COWB="....x.......x..."),
+    ], order=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 7, 8, 9, 10, 11, 12, 13, 14, 11, 12, 13, 14, 15, 15, 7, 8, 9, 10, 11, 12, 13, 14])
+
+
+# ---------------------------------------------------------------- 17. Hip hop de la vieja escuela (Do menor), con golpe de orquesta y voz
+def ob(a, b):
+    return ph(9, f"{a} . . {a} . . {b} . {a} . {b} . . {a} . .")
+
+
+O_D = dict(KICK="X..x...x..X.....", SNAR="....X.......X...", HATC="x.x.x.x.x.x.x.x.", COWB="..x..x....x..x..")
+O_C = dict(O_D, HATC="xxxxxxxxxxxxxxxx", CLAP="....X.......X...", RIDE="x...x...x...x...")
+HEYBOTTLE = dict(name="HEYBOTTL", bpm=104, swing=3, drums=dict(KICK="KICK HARD", SNAR="SNARE GATED", SMPL=("ORCH HIT", "VOICE HEY", 8)), inst=[
+    [0, 7, 4, 15, 2, 0, 0, 0], [0, 8, 5, 11, 2, 0, 2, 0], [0, 6, 2, 9, 1, 0, 0, 0], [0, 10, 8, 10, 0, 0, 3, 1],
+    [0, 4, 0, 9, 0, 0, 0, 0], [0, 9, 7, 10, 1, 4, 2, 0], [0, 7, 0, 9, 2, 0, 0, 0], [0, 3, 0, 9, 0, 0, 0, 0]],
+    patterns=[
+    dict(SMPL="x...............", CRSH="X..............."),
+    dict(O_D, SMPL="x..............."),
+    dict(O_D, BASS=ob("C1", "A#1"), SMPL="x..............."),
+    dict(O_D, BASS=ob("C1", "D#1"), SMPL="..............X."),
+    dict(O_D, BASS=ob("C1", "A#1"), SMPL="x...............", SYN1=ph(1, "C5 . D#5 . . F5 . D#5 . . C5 . A#4 . C5 .")),
+    dict(O_D, BASS=ob("C1", "D#1"), SMPL="..............X.", SYN1=ph(1, "C5 . D#5 . . F5 . G5 . . F5 . D#5 . . .")),
+    dict(O_C, BASS=ob("G#1", "D#1"), SYN2=ph("B", ". . G#3/A47 . . . G#3/A47 . . . G#3/A47 . . . G#3/A47 ."), SYN1=ph(3, "D#5 . . C5 . . G#4 . . . C5 . D#5 . . .")),
+    dict(O_C, BASS=ob("A#1", "F1"), SMPL="..............X.", SYN2=ph("B", ". . A#3/A47 . . . A#3/A47 . . . A#3/A47 . . . A#3/A47 ."), SYN1=ph(3, "F5 . . D5 . . A#4 . . . D5 . F5 . . .")),
+    dict(SMPL="x.....x...x.....", CLAP="....X.......X...", COWB="x.xx.xx.x.xx.xx."),
+    dict(SMPL="X...X...X.X.XXXX", TOM="..x...x..x.x....", HATC="x.x.x.x.x.x.x.x."),
+    dict(O_C, CRSH="X...............", BASS=ob("C1", "A#1"), SMPL="x.........x.....", SYN2=ph(2, "C4 G4 D#4 G4 C4 G4 D#4 G4 C4 G4 D#4 G4 A#3 G4 D#4 G4"), SYN1=ph(5, "G5 . . G5 . F5 . D#5 . . F5 . D#5 . C5 .")),
+    ], order=[1, 2, 3, 4, 3, 4, 5, 6, 5, 6, 7, 8, 7, 8, 9, 10, 11, 6, 11, 6, 7, 8, 7, 8, 9, 10, 11, 6, 3, 4])
+
+SONGS = [TECHNO, DNB, CHIP, ELECTRO, ACID, HOUSE, CUMBIA, BOSS, REGGAETON, SYNTHPOP, FUNK, TRANCE, LOFI, TANGO,
+         CANDOMBE, SALSA, HEYBOTTLE]
 TITLES = ["TECHNO            130 BPM", "DRUM N BASS       174 BPM", "BOTTLE QUEST      150 BPM",
           "MIDNIGHT GLASS    112 BPM", "ACID BOTTLE       138 BPM", "GLASS HOUSE       124 BPM",
           "CUMBIA 8 BIT       98 BPM", "BOSS BREAKER      168 BPM", "REGGAETON          94 BPM",
           "NEON SYNTHPOP     118 BPM", "BOTTLE FUNK       106 BPM", "SKYLIGHT TRANCE   138 BPM",
-          "RAINY LO-FI        80 BPM", "ELECTRO TANGO     120 BPM", "NEW EMPTY SONG"]
+          "RAINY LO-FI        80 BPM", "ELECTRO TANGO     120 BPM", "CANDOMBE          112 BPM",
+          "SALSA BOTTLE       96 BPM", "HEY BOTTLE        104 BPM", "NEW EMPTY SONG"]

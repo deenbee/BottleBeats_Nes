@@ -48,7 +48,7 @@ assert full[0] > half[0] > 0 and full[1] > half[1] > 0
 check("volumen 0 calla", zero, (0, 0))
 
 # vumetros con la demo mas cargada: suben, bajan a cero al parar, sin perder cuadros ni salir del vblank
-n = Nes().press("S+L").wait(20).press("S+L").wait(20).press(*["D"] * 7, "A", "A").wait(20).press("S+L").wait(20).press("S+L").wait(40)
+n = Nes().press("S+L").wait(20).press("S+L").wait(20).press(*["D"] * 7, "A", "A").wait(20).press("S+L").wait(20).press("S+L").wait(20).press("S+L").wait(40)
 n.read("scr", "scr").press("T").poke("a_pos", [4]).wait(5).miss(True)
 for i in range(60):
     n.wait(6).read(f"v{i}", "vu", 11).read(f"p{i}", "vpk", 11)

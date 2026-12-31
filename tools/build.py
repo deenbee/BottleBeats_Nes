@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import asm6502
+import drums
 import mkchr
 import mkrace
 import rooms
@@ -67,46 +68,33 @@ def pattern(d):
     return out
 
 
+def pattern2(d):
+    """Segunda pagina de bateria: 16 pasos y 16 acentos."""
+    hit, acc = [0] * 16, [0] * 16
+    for b, lane in enumerate(songs.LANES2):
+        row = d.get(lane, "." * 16)
+        assert len(row) == 16, row
+        for s, c in enumerate(row):
+            hit[s] |= (c in "xX") << b
+            acc[s] |= (c == "X") << b
+    return hit + acc
+
+
 def song_bytes(s):
     pats = [pattern(p) for p in s["patterns"]]
     order = [o - 1 for o in s["order"]]
     assert max(order, default=0) < max(len(pats), 1)
-    head = list(b"BBN1") + [s["bpm"], s["swing"], len(order), 0] + list(s["name"].encode().ljust(8)[:8])
+    extra, flags = [], 0                         # lo que lee load_demo detras de los patrones
+    if any(k in p for p in s["patterns"] for k in songs.LANES2):
+        extra, flags = sum(map(pattern2, s["patterns"]), []) + [0] * 8, 1
+    if "drums" in s:
+        extra, flags = extra + drums.kit(**s["drums"]), flags | 2
+    for p in s["patterns"]:
+        assert set(p) <= {*songs.LANES, *songs.LANES2, "BASS", "SYN1", "SYN2"}, (s["name"], set(p))
+    head = list(b"BBN1") + [s["bpm"], s["swing"], len(order), flags] + list(s["name"].encode().ljust(8)[:8])
     head += sum(s["inst"], []) + [16] * 32 + [0] * 16 + order + [0] * (128 - len(order))
     assert len(head) == 256
-    return head + sum(pats, []), len(pats)
-
-
-# ------------------------------------------------------------ samples DPCM
-def dpcm(x):
-    """Onda -1..1 a 1 bit delta (33144 Hz), con largo 16n+1 bytes."""
-    x = np.concatenate([x, np.zeros(200)])                     # el recorte a 16n+1 cae en silencio
-    n = (len(x) // 8 - 1) // 16 * 16 + 1
-    level, bits = 64, []
-    for v in x[:n * 8]:
-        up = v * 60 + 64 > level
-        if up and level <= 125:
-            level += 2
-        elif not up and level >= 2:
-            level -= 2
-        bits.append(up)
-    assert level == 64, level                                  # si no, el nivel deriva en cada golpe
-    return bytes(sum(bits[i + b] << b for b in range(8)) for i in range(0, len(bits), 8))
-
-
-def samples():
-    """Kick '909 Punch' y snare '909' con las formulas del Drum Synth de Bottle Beats mini."""
-    fs = CPU / 54
-    rng = np.random.default_rng(7)
-    env = lambda t, d: np.exp(-t / d)
-    t = np.arange(int(fs * 0.17)) / fs
-    f = 50 + 250 * np.exp(-t / 0.022)
-    kick = np.tanh(2.2 * np.sin(2 * np.pi * np.cumsum(f) / fs) * env(t, 0.10)) * np.clip((0.17 - t) / 0.03, 0, 1)
-    t = np.arange(int(fs * 0.16)) / fs
-    tone = np.sin(2 * np.pi * 220 * t) + 0.5 * np.sin(2 * np.pi * 220 * 1.62 * t)
-    noise = np.convolve(rng.standard_normal(len(t)), np.ones(3) / 3, "same")
-    snare = np.tanh(0.8 * tone * env(t, 0.05) + 1.3 * noise * env(t, 0.055)) * np.clip((0.16 - t) / 0.03, 0, 1)
-    return [dpcm(0.9 * kick), dpcm(0.85 * snare)]
+    return head + sum(pats, []) + extra, len(pats)
 
 
 # ------------------------------------------------------------ tablas
@@ -115,41 +103,15 @@ def byte_rows(data):
     return "".join("  .byte " + ",".join(map(str, data[i:i + 24])) + "\n" for i in range(0, len(data), 24))
 
 
-NOISE = [  # (volumen, periodo | $80 = modo metalico) por cuadro
-    [(11, 9), (6, 12), (3, 13)],                                                               # kick (click)
-    [(15, 5), (12, 6), (10, 6), (8, 7), (7, 7), (5, 6), (4, 6), (3, 6), (2, 5), (1, 5)],       # snare
-    [(9, 2), (5, 1), (2, 1)],                                                                  # hat cerrado
-    [(10, 2), (9, 1), (8, 2), (7, 1), (7, 1), (6, 1), (5, 1), (5, 1), (4, 1), (3, 1), (3, 1), (2, 1), (1, 1)],
-    [(12, 6), (3, 6), (12, 5), (3, 6), (13, 6), (10, 7), (7, 7), (5, 7), (4, 7), (2, 7), (1, 7)],   # clap
-    [],
-    [(9, 0x83), (6, 0x83), (4, 0x83), (2, 0x83)],                                              # perc
-    # segunda pagina
-    [(11, 4), (5, 3)],                                                                         # rim
-    [(4, 1), (7, 0), (9, 1), (6, 0), (3, 0), (1, 0)],                                          # shaker
-    [(8, 0x81), (6, 0x80), (5, 0x81), (5, 0x80), (4, 0x81), (4, 0x80), (3, 0x81), (3, 0x80), (3, 0x81), (2, 0x80), (2, 0x81), (2, 0x80), (1, 0x81), (1, 0x80)],   # ride
-    [(15, 5), (14, 3)] + [(max(1, round(13 * .925 ** i)), 2 + (i % 3 == 1)) for i in range(34)],   # crash
-]
-TRI = [  # Hz por cuadro
-    [260, 170, 115, 85, 68, 58, 52, 48, 46],
-    [260, 200, 170],
-    [210, 180, 155, 138, 124, 112, 103, 95, 88, 82],
-    # segunda pagina
-    [420, 345, 326, 318, 314, 312, 310, 310],                                                  # conga aguda
-    [290, 226, 210, 203, 200, 198, 196, 196, 196],                                             # conga grave
-    [540, 800, 540, 800, 540, 800, 540],                                                       # cencerro
-    [2500, 2500],                                                                              # clave
-    [1700],                                                                                    # rim
-]
-
-
 def attributes():
     """Color de cada pantalla. Paletas de fondo: 0 rojo, 1 verde, 2 amarillo, 3 celeste; una por cuadro de 16x16."""
-    t = {k: np.zeros((16, 16), int) for k in ("none", "seq", "trk", "syn", "mix", "rol0", "rol1", "rol2")}
+    t = {k: np.zeros((16, 16), int) for k in ("none", "seq", "trk", "syn", "mix", "rol0", "rol1", "rol2", "live")}
     lanes = [0, 2, 1, 3, 2, 0, 1, 3]                             # filas de bateria: la misma en las dos paginas
     for k, c in list(enumerate(lanes)) + [(9, 0), (10, 3), (11, 1)]:
         t["seq"][2 + k, :] = c
         t["mix"][2 + k, :4] = c
         t["mix"][2 + k, 5:10], t["mix"][2 + k, 10:12] = 1, 2      # vumetro: verde, amarillo y rojo
+    t["live"][3:7], t["live"][8:10], t["live"][10] = 1, 3, 2      # patrones, bateria y melodia
     t["trk"][2:12, 6:11], t["trk"][2:12, 11:] = 3, 1
     for k in range(8):
         t["syn"][4 + k] = lanes[k]
@@ -161,7 +123,7 @@ def attributes():
     for k, m in t.items():
         b = m.reshape(8, 2, 8, 2)
         o += [f"at_{k}:\n", byte_rows((b[:, 0, :, 0] | b[:, 0, :, 1] << 2 | b[:, 1, :, 0] << 4 | b[:, 1, :, 1] << 6).ravel())]
-    order = ("seq", "trk", "syn", "none", "none", "none", "mix", "rol0", "rol1", "rol2")          # por numero de pantalla
+    order = ("seq", "trk", "syn", "none", "none", "none", "mix", "rol0", "rol1", "rol2", "live")          # por numero de pantalla
     for part, c in (("lo", "<"), ("hi", ">")):
         o.append(f"attr_{part}: .byte " + ", ".join(f"{c}at_{k}" for k in order) + "\n")
     return o
@@ -182,14 +144,15 @@ def gen(race):
     o += ["vibtab:\n", byte_rows(round(np.sin(2 * np.pi * p / 16) * d) for d in range(16) for p in range(16))]
     sp = [round(256 * (0.45 + 0.125 * lv) * k) for k in (1, .75, .95, .9, .6, 1.7, 1.1) for lv in range(1, 11)]
     o += ["speed_lo:\n", byte_rows(v & 255 for v in sp), "speed_hi:\n", byte_rows(v >> 8 for v in sp)]
-    for i, m in enumerate(NOISE):
+    for i, m in enumerate(drums.NOISE):
         o += [f"nm{i}:\n", byte_rows(sum(([v, p] for v, p in m), []) + [255])]
-    for i, m in enumerate(TRI):
+    for i, m in enumerate(drums.TRI):
         ps = [round(CPU / (32 * f)) - 1 for f in m]
         o += [f"tm{i}:\n", byte_rows(sum(([p & 255, p >> 8] for p in ps), []) + [0, 255])]
-    for n, k in (("nmac", len(NOISE)), ("tmac", len(TRI))):
+    for n, k in (("nmac", len(drums.NOISE)), ("tmac", len(drums.TRI))):
         for part, c in (("lo", "<"), ("hi", ">")):
             o.append(f"{n}_{part}: .byte " + ", ".join(f"{c}{n[0]}m{i}" for i in range(k)) + "\n")
+    o += ["len_rate:\n", byte_rows(drums.len_rate()), "pitch_mul:\n", byte_rows(drums.pitch_mul())]
     o += [f"{k} = {v}\n" for k, v in const.items()]
     o.append(".bank 1\n")
     for k, v in {**tables, **small}.items():
@@ -216,13 +179,16 @@ def gen(race):
     for part, c in (("lo", "<"), ("hi", ">")):
         o.append(f"demt_{part}: .byte " + ", ".join(f"{c}t_d{i}" for i in range(len(titles))) + "\n")
     o += [f't_d{i}: .byte "{t}",0\n' for i, t in enumerate(titles)]
-    o.append(".bank 7\n")
+    o += ["dr_pre:\n", byte_rows(sum(map(drums.preset, range(32)), [])), "smp_def:\n", byte_rows(drums.SMPL)]
+    o += ["dr_names:\n"] + [f'  .byte "{p[0]}",0\n' for p in drums.PRESETS] + ["smp_names:\n"] + [f'  .byte "{n}",0\n' for n in drums.SAMPLES]
+    o += [f"NSMP = {len(drums.SAMPLES)}\n", ".bank 7\n"]
     # los samples DMC deben estar en $C000-$FFFF, alineados a 64
-    o.append(".org $F800\n")
-    smp = samples()
+    o.append(".org $E600\n")
+    smp = drums.samples()
     for i, b in enumerate(smp):
         o += [f".align 64\ndmc{i}:\n", byte_rows(b)]
     o.append("dmc_addr: .byte " + ", ".join(f"(dmc{i}-$C000)/64" for i in range(len(smp))) + "\n")
+    o.append("dmc_rate: .byte " + ",".join(map(str, drums.RATE)) + "\n")
     o.append("dmc_len: .byte " + ",".join(str((len(b) - 1) // 16) for b in smp) + "\n")
     return "".join(o), banks
 

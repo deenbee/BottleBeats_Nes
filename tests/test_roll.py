@@ -37,7 +37,7 @@ check("pistas en circulo", (m["trk0"][0], m["trk2"][0]), (0, 2))
 
 # sonando la demo mas cargada, con el cambio de patron de la cancion
 n = Nes().press("S+L").wait(20).press("S+L").wait(20).press(*["D"] * 7, "A", "A").wait(30)
-n.press("S+L").wait(20).press("T").wait(10).press("S+L").wait(15).press("S+L").wait(15).press("S+L").wait(40).read("scr", "scr").miss(True).wait(900).miss(False)
+n.press("S+L").wait(20).press("T").wait(10).press("S+L").wait(15).press("S+L").wait(15).press("S+L").wait(15).press("S+L").wait(40).read("scr", "scr").miss(True).wait(900).miss(False)
 n.read("play", "play").run()
 check("ROL con la cancion sonando", (n.mem["scr"][0], n.mem["play"][0]), (7, 2))
 print("   cuadros perdidos", n.missed, "vblank", n.late)

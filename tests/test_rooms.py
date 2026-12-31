@@ -35,3 +35,25 @@ check("la paleta cambia y vuelve", (list(m["pal"][:4]) == [15, 0, 0x16, 0x30], m
       (True, True, [15, 12, 0x16, 0x30, 15, 12, 0x2A, 0x30, 15, 12, 0x28, 0x30, 15, 12, 0x21, 0x30]))
 print("   cuadros perdidos", n.missed, "vblank", n.late)
 assert n.late[0] == 0 and n.missed <= 30, "cada cambio de cuarto puede costar un par de cuadros"
+
+# los que cruzan van en los dos sentidos: mismo recorrido, espejado, y el perro siempre adelante
+n = Nes().press("S+L").wait(20).press("A").wait(30)
+n.poke("wk_who", [2]).poke("wk_x", [160, 0]).poke("wk_dir", [0]).wait(2).read("der", 0x0200, 256).read("xd", "wk_x", 2)
+n.poke("wk_x", [160, 0]).poke("wk_dir", [0x40]).wait(2).read("izq", 0x0200, 256).read("xi", "wk_x", 2)
+for i in range(16):                                                 # al salir uno, el sentido del proximo es al azar
+    n.poke("wk_x", [255, 1]).wait(5).read(f"d{i}", "wk_dir")
+n.run()
+m = n.mem
+from nes import SYM
+
+
+def people(oam):
+    return sorted((oam[i + 3], oam[i], oam[i + 1], oam[i + 2]) for i in range(0, 256, 4) if oam[i] < 0xEF and oam[i + 1] >= SYM["WK_TILE"])
+
+
+a, b = people(m["der"]), people(m["izq"])
+check("mismo avance en los dos sentidos", m["xd"], m["xi"])
+assert len(a) == 24, len(a)
+check("espejado", sorted((248 - x, y, t, p | 0x40) for x, y, t, p in a), b)
+seen = {m[f"d{i}"][0] for i in range(16)}
+check("salen para los dos lados", seen, {0, 0x40})

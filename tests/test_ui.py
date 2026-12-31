@@ -42,7 +42,7 @@ n.press("R", "B+U", "B+D", "B+D").read("n2", P + 32, 48)
 n.press("L", "L", "L", "L", "A").read("n3", P + 32, 1).press("A").read("n4", P + 32, 1)
 n.press("S+R").wait(20).press("S+R").wait(20).press("B+D").read("i0", "s_inst", 1).press("D", "B+U").read("i1", "s_inst", 2)
 n.press("A").wait(4).read("vol", "v_vol", 3).wait(60).read("vol2", "v_vol", 3)
-n.press("S+R").wait(20).press("S+R").wait(20).press("B+U", "B+R").read("bpm", "s_bpm").press("D", "B+D").read("sw", "s_swing")
+n.press("S+R").wait(20).press("S+R").wait(20).press("S+R").wait(20).press("B+U", "B+R").read("bpm", "s_bpm").press("D", "B+D").read("sw", "s_swing")
 n.press("B+U").read("sw1", "s_swing").press("D", "D", "B+L").read("st", "s_plen", 2)
 n.press("D", "B+U", "R", "R", "B+R", "A").read("ord", "s_order", 4).read("len", "s_len").run()
 m = n.mem
@@ -86,7 +86,7 @@ check("firma repuesta", m["sig"][0] | m["sig"][1] << 8, SYM["BUILD"])
 # 16 instrumentos en dos paginas, demos en dos paginas y ABOUT
 F = [v for i in songs.INST2 for v in i]
 n = Nes().read("fab", SYM["s_inst"] + 64, 64).press("S+R").wait(20).press("S+R").wait(20).press("S+R").wait(20)
-n.press("L", "D", "B+U").read("if", SYM["s_inst"] + 121).read("cx", "curx", 8)
+n.press(*["L"] * 17, "D", "B+U").read("if", SYM["s_inst"] + 121).read("cx", "curx", 8)
 n.press("S+L", "S+L").wait(20).press("R", "R", "B+D").read("inst", P + 80 + 16, 1)          # instrumento de la primera nota de SYN1: 1 -> 0 -> F
 n = n.press("R", "L", "B+D").read("inst2", P + 80 + 16, 1)
 n.press("S+L").wait(20).press("S+L").wait(20).press("S+L").wait(20).read("scr", "scr").press("R").read("c1", "cury", 8).press("D", "D", "A", "A").wait(30).read("name", "s_name", 8)

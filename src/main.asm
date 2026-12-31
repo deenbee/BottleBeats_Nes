@@ -75,6 +75,13 @@ n_pos:     .res 1
 n_att:     .res 1
 t_on:      .res 1
 t_pos:     .res 1
+n_col:     .res 1          ; color, avance por cuadro (x 32), resto y volumen x 16 del ruido
+n_rate:    .res 1
+n_acc:     .res 1
+n_lvl:     .res 1
+t_mul:     .res 1          ; factor del periodo x 64, avance y resto del triangle
+t_rate:    .res 1
+t_acc:     .res 1
 n_lane:    .res 1          ; fila que ocupa cada canal, para los vumetros
 n_vol:     .res 1
 t_lane:    .res 1
@@ -98,7 +105,7 @@ pad:       .res 1
 padprev:   .res 1
 new:       .res 1
 rep:       .res 1
-scr:       .res 1          ; 0 SEQ 1 TRK 2 SYN 3 SONG 4 DEMO 5 GAME 6 MIX 7 ROL
+scr:       .res 1          ; 0 SEQ 1 TRK 2 SYN 3 SONG 4 DEMO 5 GAME 6 MIX 7 ROL 8 LIV
 dscan:     .res 1
 line:      .res 1
 lstep:     .res 1
@@ -134,12 +141,19 @@ led:       .res 19
 lb_hi:     .res 2
 lb_lo:     .res 2
 dirty:     .res 32         ; 30 filas de texto y 2 de atributos
-curx:      .res 8
-cury:      .res 8
+curx:      .res 9
+cury:      .res 9
 last_note: .res 3
 last_inst: .res 3
 clip_ok:   .res 1
 dnum:      .res 1          ; patrones de la demo que se carga
+lv_len:    .res 1          ; LIV: pasos que se repiten, 0-3 = 1, 2, 4, 8
+lv_pat:    .res 1          ; el patron que figura como sonando
+rp_req:    .res 1          ; repetir N pasos, 0 = no
+rp_on:     .res 1          ; motor: la repeticion en curso, desde que paso y en que patron
+rp_start:  .res 1
+rp_pat:    .res 1
+tcnt:      .res 1          ; pestanas dibujadas
 
 LBUF = $0300               ; dos lineas de 32 tiles
 OAM = $0200
@@ -289,9 +303,18 @@ start:
   bne @xn
   lda x_mag+1
   cmp #'2'
-  beq @ok
+  beq @dr
 @xn:
   jsr ext_clear
+@dr:
+  lda d_mag                ; guardada antes de la 1.5: bateria fija
+  cmp #'D'
+  bne @dn
+  lda d_mag+1
+  cmp #'1'
+  beq @ok
+@dn:
+  jsr drum_init
   jmp @ok
 @nosong:
   lda #0
@@ -463,6 +486,7 @@ update:
   jsr roll_dirty
 @nr:
   jsr trk_follow
+  jsr live_frame
   ; el estado de reproduccion cambia el encabezado
   lda play
   cmp wasplay
@@ -711,6 +735,8 @@ toggle_play:
   lda scr
   ldx #0
   cmp #7
+  beq @pt
+  cmp #8
   beq @pt
   cmp #5                   ; en GAME y MIX suena la cancion desde el principio
   bcs @pos
@@ -1223,11 +1249,11 @@ note_cell:
   rts
 
 ; --- pantalla SYN (instrumentos) ----------------------------
-u_syn:
+u_syn:                     ; cuatro paginas: instrumentos 0-7 y 8-F, y las dos de bateria
   lda pad
   and #B_B
   bne @edit
-  lda #15
+  lda #31
   sta tmp0
   lda #7
   sta tmp1
@@ -1236,14 +1262,22 @@ u_syn:
   jsr move
   pla
   eor curx+2
-  and #8
-  beq @pg                  ; 0-7 y 8-F van en dos paginas
+  beq @same
+  sta tmp0
+  lda #1                   ; las etiquetas de la columna SMPL son otras
+  sta dirty+10
+  sta dirty+12
+  lda tmp0
+  and #$18
+  beq @same
   jmp all_dirty
-@pg:
+@same:
   lda new
   bmi @prev
   jmp @dirty
 @prev:
+  jsr syn_lane
+  bcc @drum
   lda curx+2
   sta pv_inst
   lda #0
@@ -1253,7 +1287,21 @@ u_syn:
   lda #9
   sta pv_req
   rts
+@drum:
+  cmp #8                   ; en el motor la segunda pagina empieza en LANE2
+  bcc @d1
+  adc #LANE2-9             ; C = 1
+@d1:
+  sta pv_req
+  rts
 @edit:
+  lda new
+  and #B_U+B_D+B_L+B_R
+  bne @e1
+  rts
+@e1:
+  jsr syn_lane
+  bcc @ed
   lda curx+2
   asl a
   asl a
@@ -1283,6 +1331,103 @@ u_syn:
   lda #1
   sta dirty+8,x
   sta dirty+25
+  rts
+@ed:                       ; A = fila de bateria
+  sta tmp0
+  asl a
+  asl a
+  asl a
+  tay                      ; Y = su lugar en s_drum
+  ora cury+2
+  tax
+  lda #15
+  sta tmp1
+  lda cury+2
+  bne @par
+  lda #31
+  sta tmp1
+@par:
+  lda tmp0
+  cmp #7
+  bne @chg
+  jsr smp_row              ; SMPL: solo los dos samples y la afinacion
+  bcs @rts
+  cmp #6
+  beq @chg
+  lda #NSMP-1
+  sta tmp1
+@chg:
+  lda new
+  and #B_U+B_R
+  beq @dn
+  lda s_drum,x
+  cmp tmp1
+  bcs @rts
+  inc s_drum,x
+  bcc @done
+@dn:
+  lda s_drum,x
+  beq @rts
+  dec s_drum,x
+@done:
+  lda play                 ; parado, cada cambio se escucha
+  bne @np
+  tya
+  pha
+  lda tmp0
+  jsr @drum
+  pla
+  tay
+@np:
+  lda cury+2
+  bne @dirty
+  jsr pre_ix               ; preset nuevo: sus 7 parametros
+  lda #7
+  sta tmp1
+@cp:
+  lda dr_pre+1,x
+  sta s_drum+1,y
+  inx
+  iny
+  dec tmp1
+  bne @cp
+  jmp all_dirty
+@rts:
+  rts
+
+; C = 1: la columna es un instrumento. C = 0: A = fila de bateria, 0 a 15
+syn_lane:
+  lda curx+2
+  cmp #16
+  bcs @d
+  sec
+  rts
+@d:
+  and #15
+  clc
+  rts
+; en la columna SMPL, C = 0 si la fila cury+2 (queda en A) se usa
+smp_row:
+  lda cury+2
+smp_row_a:
+  cmp #6
+  beq @y
+  cmp #1
+  beq @y
+  cmp #2
+  beq @y
+  sec
+  rts
+@y:
+  clc
+  rts
+; X = lugar en dr_pre del preset de la fila en s_drum+Y
+pre_ix:
+  lda s_drum,y
+  asl a
+  asl a
+  asl a
+  tax
   rts
 
 ; --- pantalla SONG ------------------------------------------
@@ -1518,10 +1663,13 @@ load_demo:
   dec tmp0
   jmp @pat
 @end:
-  lda s_pad                ; 1 = trae la segunda pagina de bateria y sus volumenes
-  beq @one
+  lda s_pad                ; bit 0: trae la segunda pagina de bateria y sus volumenes; bit 1: los sonidos
+  sta tmp1
   lda #0
   sta s_pad
+  sta d_mag
+  lsr tmp1
+  bcc @one
   sta ptr
   lda #>s_pat2
   sta ptr+1
@@ -1544,9 +1692,25 @@ load_demo:
   sta s_mix2,y
   dey
   bpl @m2
+  lda #8
+  jsr @step
 @one:
+  lda tmp1
+  beq @fac
+  ldy #127
+@ds:
+  lda (sptr),y
+  sta s_drum,y
+  dey
+  bpl @ds
+@fac:
   lda #0
   jsr bank_set
+  lda tmp1
+  bne @own
+  jsr drum_init
+@own:
+  jsr drum_mark
   ldx #3
 @mg:
   lda magic,x
@@ -1591,6 +1755,27 @@ ext_clear:
   sta x_mag
   lda #'2'
   sta x_mag+1
+  rts
+
+; los sonidos de bateria de fabrica: presets 0 a 15, y los samples en SMPL
+drum_init:
+  ldx #127
+@l:
+  lda !dr_pre,x            ; el banco 0 esta puesto
+  sta s_drum,x
+  dex
+  bpl @l
+  ldx #7
+@s:
+  lda !smp_def,x
+  sta s_drum+56,x
+  dex
+  bpl @s
+drum_mark:
+  lda #'D'
+  sta d_mag
+  lda #'1'
+  sta d_mag+1
   rts
 
 ; los 16 instrumentos: 0-7 de la cabecera de la cancion y 8-F de fabrica
@@ -1843,7 +2028,9 @@ build:
   jeq b_game
   dex
   jeq b_mix
-  jmp b_roll
+  dex
+  jeq b_roll
+  jmp b_live
 @seq:
   jmp b_seq
 
@@ -1893,8 +2080,19 @@ b_tabs:
   lda #>t_tabs
   sta sptr+1
   stx tmp3
-  lda #0
-  sta tmp2
+  ldy #0                   ; entran ocho de las nueve: de LIV en adelante se esconde SEQ
+  lda scr
+  cmp #8
+  beq @far
+  cmp #3
+  bcc @near
+  cmp #6
+  bcs @near
+@far:
+  iny
+@near:
+  sty tmp2
+  jsr skipstr
 @l:
   ldx tmp2
   lda tab_ord,x
@@ -1911,9 +2109,10 @@ b_tabs:
   ldy #1
   jsr skipstr
   inc tmp2
-  lda tmp2
-  cmp #8
-  bcc @l
+  inc tcnt
+  lda tcnt
+  and #7
+  bne @l
   rts
 
 b_help:
@@ -1924,6 +2123,10 @@ b_help:
   lda #>t_help
   sta sptr+1
   ldy scr
+  cpy #8
+  bne @q
+  ldy #11
+@q:
   cpy #7
   bne @r
   ldy #10
@@ -2364,35 +2567,35 @@ b_note:
 
 ; --- SYN -----------------------------------------------------
 b_syn:
-  lda dscan
-  cmp #6
-  bne @1
   lda #WHITE
   sta col
+  lda dscan
+  cmp #4
+  beq @pg
+  cmp #6
+  bne @1
+  lda #<t_inst
+  ldx #>t_inst
+  bne @hd
+@pg:
+  lda #<t_synpg
+  ldx #>t_synpg
+@hd:
+  sta sptr
+  stx sptr+1
+  lda curx+2
+  lsr a
+  lsr a
+  lsr a
+  tay
+  jsr skipstr
+@puts1:
   lda #1
   jsr at_x
-  lda #<t_inst
-  sta sptr
-  lda #>t_inst
-  sta sptr+1
-  jsr syn_page
-  beq @p0
-  ldy #1
-  jsr skipstr
-@p0:
   jmp puts
 @1:
   cmp #25
-  bne @2
-  lda #<t_syn
-  sta sptr
-  lda #>t_syn
-  sta sptr+1
-  ldy cury+2
-  jsr skipstr
-  lda #2
-  jsr at_x
-  jmp puts
+  jeq syn_help
 @2:
   sec
   sbc #8
@@ -2408,6 +2611,23 @@ b_syn:
   asl a
   asl a
   tay
+  jsr syn_lane
+  bcs @nm0
+  pha
+  tya
+  adc #64                  ; C = 0
+  tay
+  pla
+  cmp #7                   ; SMPL: sus dos primeros numeros se llaman distinto
+  bne @nm0
+  lda tmp2
+  beq @nm0
+  cmp #3
+  bcs @nm0
+  tya
+  adc #56
+  tay
+@nm0:
   lda #6
   sta tmp3
 @nm:
@@ -2421,12 +2641,16 @@ b_syn:
   inx
   lda #8
   sta tmp3
-  jsr syn_page
+  lda curx+2
+  and #8
   asl a
   asl a
   asl a
   ora tmp2
   sta tmp2
+  lda curx+2
+  cmp #16
+  bcs @dr
 @v:
   ldy tmp2
   lda s_inst,y
@@ -2441,11 +2665,134 @@ b_syn:
   bne @v
 @x:
   rts
-; A = 8 si se ven los instrumentos 8-F
-syn_page:
-  lda curx+2
-  and #8
+@dr:
+  ldy tmp2
+  tya
+  and #7
+  beq @num
+  tya
+  lsr a
+  lsr a
+  lsr a
+  cmp #7
+  bne @hx
+  tya
+  and #7
+  jsr smp_row_a
+  bcs @no
+@hx:
+  lda s_drum,y
+  jsr puthex
+  jmp @sp
+@num:                      ; el preset, con dos cifras
+  cpy #56
+  beq @no
+  lda s_drum,y
+  ldy #'0'
+@tn:
+  cmp #10
+  bcc @un
+  sbc #10
+  iny
+  bne @tn
+@un:
+  pha
+  tya
+  jsr putc
+  pla
+  jsr puthex
+  inx
+  jmp @nx
+@no:
+  lda #'-'
+  jsr putc
+@sp:
+  inx
+  inx
+@nx:
+  lda tmp2
+  clc
+  adc #8
+  sta tmp2
+  dec tmp3
+  bne @dr
   rts
+
+; renglon de ayuda: que es el parametro, o el nombre del preset o del sample
+syn_help:
+  ldy cury+2
+  jsr syn_lane
+  lda #<t_syn
+  ldx #>t_syn
+  bcs @str
+  jsr syn_lane
+  cmp #7
+  beq @smp
+  tya
+  beq @pre
+  dey
+  lda #<t_drh
+  ldx #>t_drh
+@str:
+  sta sptr
+  stx sptr+1
+  jsr skipstr
+@puts:
+  lda #2
+  jsr at_x
+  jmp puts
+@smp:
+  jsr smp_row
+  ldy #7
+  bcs @drh
+  cmp #6
+  beq @drh6
+  tay
+  lda s_drum+56,y
+  tay
+  lda #<smp_names
+  ldx #>smp_names
+  bne @str
+@drh6:
+  ldy #5
+@drh:
+  lda #<t_drh
+  ldx #>t_drh
+  bne @str
+@pre:
+  jsr syn_lane
+  asl a
+  asl a
+  asl a
+  sta tmp3
+  tay
+  lda s_drum,y
+  tay
+  lda #<dr_names
+  ldx #>dr_names
+  sta sptr
+  stx sptr+1
+  jsr skipstr
+  jsr @puts
+  ldy tmp3                 ; * = cambiado a mano
+  stx tmp3
+  jsr pre_ix
+  lda #7
+  sta tmp1
+@cmp:
+  lda s_drum+1,y
+  cmp dr_pre+1,x
+  bne @star
+  inx
+  iny
+  dec tmp1
+  bne @cmp
+  rts
+@star:
+  ldx tmp3
+  inx
+  lda #'*'
+  jmp putc
 
 ; --- SONG ----------------------------------------------------
 b_song:
@@ -2709,7 +3056,9 @@ sprites:
 @ng:
   dex
   jeq spr_mix
-  jmp s_roll
+  dex
+  jeq s_roll
+  jmp s_live
 
 s_seq:
   lda curx
@@ -2889,6 +3238,13 @@ s_syn:
   adc #65
   sta tmp1
   ldy #1
+  lda curx+2               ; el preset ocupa dos letras
+  cmp #16
+  bcc @1
+  lda cury+2
+  bne @1
+  iny
+@1:
   jmp under
 
 s_song:
@@ -3261,6 +3617,7 @@ far_combo:
 .include "game.asm"
 .include "mixer.asm"
 .include "roll.asm"
+.include "live.asm"
 .include "rooms.asm"
 .bank 2
 .include "splash.asm"
@@ -3277,6 +3634,8 @@ x_mag:     .res 2          ; "P2": s_mix2 y s_pat2 valen
 .org $7A00
 s_pat2:    .res 1024       ; 32 patrones x (16 pasos + 16 acentos)
 clip2:     .res 32
+s_drum:    .res 128        ; 16 sonidos de bateria x 8 parametros (ver tools/drums.py)
+d_mag:     .res 2          ; "D1": s_drum vale
 .include "../build/gen.asm"
 
 ; Arranque del MMC1. Cualquier banco puede aparecer en $C000 al encender: build.py copia

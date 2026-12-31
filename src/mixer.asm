@@ -265,6 +265,10 @@ b_attr:
 @t:
   pha
   ldx scr
+  cpx #8
+  bne @nl
+  ldx #10                  ; LIV va detras de las tres de ROL
+@nl:
   cpx #7
   bne @s
   txa                      ; ROL: una por pista
@@ -466,7 +470,7 @@ spr_mix:
   jmp spr
 
 fixed:     .byte 1,0,0,0,0,1,0,1,1,0,0, 0,1,1,1,0,0,0,1
-; orden de las pestanas: SEQ TRK ROL SYN MIX SONG DEMO GAME
-tab_ord:   .byte 0,1,7,2,6,3,4,5
-tab_next:  .byte 1,7,6,4,5,0,3,2
-tab_prev:  .byte 5,0,7,6,3,4,2,1
+; orden de las pestanas: SEQ TRK ROL SYN MIX LIV SONG DEMO GAME
+tab_ord:   .byte 0,1,7,2,6,8,3,4,5
+tab_next:  .byte 1,7,6,4,5,0,8,2,3
+tab_prev:  .byte 5,0,7,8,3,4,2,1,6

@@ -80,6 +80,7 @@ try:
     n = left(Nes(), 2).press("D", "D", "D", "D", "A", "A").wait(30)
     n.poke("s_bpm", [141]).poke("s_mix", [3]).poke(nes.SYM["s_inst"] + 15 * 8, [2, 5, 9, 12]).poke(P + 32, [20]).poke(P + 48, [15])
     n.poke("s_pat2", [255, 0, 16, 4, 64, 8, 16, 2, 1, 128, 16, 32, 0, 6, 16, 0] + [255, 0, 0, 4] + [0] * 12).poke("s_mix2", [5])
+    n.poke("s_drum", [16, 2, 4, 4, 11, 1, 10, 6]).poke(nes.SYM["s_drum"] + 57, [2, 4])
     n.poke(P + 31 * 176, [1]).wait(10).run(save="compuesta")
     sav = os.path.join(emulator(), "Saves", "compuesta.sav")
     before = open(sav, "rb").read()
@@ -87,7 +88,8 @@ try:
     state = open(os.path.join(T, "estado.mss"), "rb").read()
     check("el estado guardado da lo mismo que el .sav", (state[:3], sav2demo.convert(state) == (head, pats, extra, notes)), (b"MSS", True))
     check("avisa lo que cambia", [s.split(":")[0].split(" pasa")[0] for s in notes], ["quedan afuera los patrones que no estan en SONG", "el instrumento F"])
-    check("segunda pagina de bateria", (head[7], len(extra), extra[0], list(extra[-8:])), (1, len(pats) * 32 + 8, 255, [5] + [0] * 7))
+    check("segunda pagina de bateria", (head[7], len(extra), extra[0], list(extra[-136:-128])), (3, len(pats) * 32 + 136, 255, [5] + [0] * 7))
+    check("sonidos de bateria", (list(extra[-128:-120]), list(extra[-71:-69])), ([16, 2, 4, 4, 11, 1, 10, 6], [2, 4]))
     check("tempo y volumen", (head[4], head[0x70]), (141, 3))
     r, o = tool("sav2demo.py", sav, "mi", "tema")
     check("agrega la demo", (r, os.listdir(os.path.join(T, "demos"))), (0, ["01_mi_tema.json"]))
@@ -100,9 +102,9 @@ try:
     # la original, desde su .sav, y la demo cargada en la ROM nueva: mismos registros
     a = play(left(Nes(apu=True), 3), save="compuesta")
     use(T)
-    m = left(Nes(apu=True), 2).press("R", *"D" * 6).read("fila", "cury", 5).press("A", "A").wait(30).read("bpm", "s_bpm")
+    m = left(Nes(apu=True), 2).press("R", "R", "D").read("fila", "cury", 5).press("A", "A").wait(30).read("bpm", "s_bpm")
     b = play(left(m, 1))
-    check("la demo nueva carga", (m.mem["fila"][4], m.mem["bpm"][0]), (14, 141))
+    check("la demo nueva carga", (m.mem["fila"][4], m.mem["bpm"][0]), (17, 141))
     q = min(len(a), len(b)) - 40
     assert q > 200, (len(a), len(b))
     check(f"suena igual ({q} registros)", a[:q] == b[:q], True)
@@ -114,7 +116,7 @@ try:
     assert r == 0, o
     use(T)
     n = left(Nes(), 2).press("U", "U", "A", "A").wait(30).read("c", "cury", 5).read("bpm", "s_bpm").read("pat", P, 176).run()
-    check("la ultima demo carga", (n.mem["c"][4], n.mem["bpm"][0], n.mem["pat"]), (18, 141, pats[0]))
+    check("la ultima demo carga", (n.mem["c"][4], n.mem["bpm"][0], n.mem["pat"]), (21, 141, pats[0]))
     for i in range(6, 31):
         shutil.copy(os.path.join(T, "demos", "01_mi_tema.json"), os.path.join(T, "demos", f"{i:02d}_copia.json"))
     r, o = tool("build.py")

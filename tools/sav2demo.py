@@ -7,7 +7,7 @@ Lee el .sav de Mesen, que se escribe al cerrarlo, o un estado guardado (.mss), q
     python tools/sav2demo.py cancion.mss "MI CANCION"        la agrega a demos/
     python tools/build.py                                    arma la ROM con todas
 
-El archivo solo se lee. La demo guarda instrumentos, patrones, orden, tempo, swing y volumenes.
+El archivo solo se lee. La demo guarda instrumentos, sonidos de bateria, patrones, orden, tempo, swing y volumenes.
 """
 import glob
 import json
@@ -20,11 +20,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEMOS = os.path.join(ROOT, "demos")
 sys.path.insert(0, HERE)
+import drums
 import songs
 
 # lugares dentro de la RAM del cartucho (main.asm)
 MAGIC, INST, PLEN, MIX, ORDER, PATS, IMAG, INST16 = 0, 0x10, 0x50, 0x70, 0x80, 0x200, 0x1910, 0x1920
 MIX2, XMAG, PATS2 = 0x19A0, 0x19A8, 0x1A00         # segunda pagina de bateria
+DRUM, DMAG = 0x1E20, 0x1EA0                         # sonidos de bateria
 PATSIZE = 176
 MAXNAME = 17
 
@@ -56,7 +58,7 @@ def cartram(d):
 
 
 def convert(d):
-    """Contenido del archivo -> (256 bytes de cabecera, patrones, segunda pagina de bateria o b"", avisos). ValueError si no sirve."""
+    """Contenido del archivo -> (256 bytes de cabecera, patrones, agregados: segunda pagina de bateria y sonidos, avisos). ValueError si no sirve."""
     d = cartram(d)
     if len(d) < 0x19A0 or d[:4] != b"BBN1":
         raise ValueError("no tiene una cancion de Bottle Beats NES")
@@ -103,7 +105,13 @@ def convert(d):
     extra = b""
     if any(any(more[p][:16]) for p in used):
         extra = b"".join(bytes(more[p]) for p in used) + bytes(min(15, v) for v in d[MIX2:MIX2 + 8])
-    head = bytes(d[:7]) + bytes([len(extra) > 0]) + bytes(d[8:16]) + b"".join(inst[:8]) + bytes(plen + [16] * (32 - len(used)))
+    flags = int(len(extra) > 0)
+    kit = bytes(d[DRUM:DRUM + 128])
+    if d[DMAG:DMAG + 2] == b"D1" and kit != bytes(drums.kit()):
+        if any(v > (31 if i % 8 == 0 else 15) for i, v in enumerate(kit)) or max(kit[57:59]) >= len(drums.SAMPLES):
+            raise ValueError("la cancion esta danada (sonidos de bateria)")
+        extra, flags = extra + kit, flags | 2
+    head = bytes(d[:7]) + bytes([flags]) + bytes(d[8:16]) + b"".join(inst[:8]) + bytes(plen + [16] * (32 - len(used)))
     head += bytes(min(15, v) for v in d[MIX:MIX + 11]) + bytes(5) + bytes(new[p] for p in order) + bytes(128 - length)
     assert len(head) == 256
     return head, [bytes(pats[p]) for p in used], extra, notes
@@ -122,7 +130,7 @@ def load():
         assert len(head) == 256 and head[:4] == b"BBN1" and 1 <= len(pats) <= 32 and all(len(p) == PATSIZE for p in pats), f
         assert max(head[ORDER:ORDER + head[6]]) < len(pats) and valid(j["titulo"]), f
         extra = bytes.fromhex(j.get("bateria2", ""))
-        assert len(extra) == (len(pats) * 32 + 8 if head[7] else 0), f
+        assert len(extra) == (len(pats) * 32 + 8 if head[7] & 1 else 0) + (128 if head[7] & 2 else 0), f
         out.append((title(j["titulo"], head[4]), head + b"".join(pats) + extra, len(pats)))
     return out
 

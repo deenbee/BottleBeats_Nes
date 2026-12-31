@@ -31,6 +31,7 @@ audio:
   beq @tick
   lda #0
   sta a_start
+  sta rp_on
   sta acc_lo
   sta acc_hi
   jsr set_thr0
@@ -121,7 +122,40 @@ set_thr0a:
 do_step:
   lda #0
   sta d_used
+  ldy a_step
   ldx a_pat
+  lda rp_req               ; LIV: vuelve sobre los ultimos pasos; el tiempo real sigue corriendo por debajo
+  bne @rp
+  sta rp_on
+  beq @go
+@rp:
+  cmp rp_on
+  beq @in
+  sta rp_on                ; empieza: grupo de N pasos que contiene al actual
+  stx rp_pat
+  sec
+  sbc #1
+  eor #$FF
+  and a_step
+  sta rp_start
+@in:
+  ldx rp_on
+  dex
+  stx at0
+  tya
+  sec
+  sbc rp_start
+  and at0
+  clc
+  adc rp_start
+  ldx rp_pat
+  cmp s_plen,x             ; patrones cortos
+  bcc @ok
+  lda rp_start
+@ok:
+  tay
+@go:
+  sty vis_step
   stx vis_pat
   lda pat_lo,x
   sta aptr
@@ -133,8 +167,7 @@ do_step:
   sta xptr+1
   lda a_pos
   sta vis_pos
-  ldy a_step
-  sty vis_step
+  ldy vis_step
   ; baterias
   lda mute_d
   eor #$FF
@@ -299,19 +332,22 @@ drum_hit:
 @l1:
   dex
   bpl @ld
-  ; noise: gana la primera fila de la lista
+  ; noise: gana la primera fila de la lista que tenga ruido
   ldx #0
 @n:
   lda nz_bit,x
   and at0
+  beq @nn
+  ldy nz_off,x
+  lda s_drum+1,y
   bne @nf
+@nn:
   inx
-  cpx #6
+  cpx #7
   bcc @n
   jmp @tri
 @nf:
-  ldy nz_idx,x
-  lda nz_use,x             ; snare, clap y perc ocupan el ruido; un hat le deja lugar solo al crash
+  lda nz_use,x             ; snare, clap, perc y tom ocupan el ruido; un hat le deja lugar solo al crash
   sta d_used
   beq @wk
   bpl @take
@@ -319,60 +355,58 @@ drum_hit:
   jsr ringing              ; hats y click del kick no cortan un crash recien golpeado
   bcs @tri
 @take:
-  sty n_lane
+  lda nz_lane,x
+  sta n_lane
   lda nz_bit,x
   and at0
   and at1
-  beq @soft
-  lda #0
-  beq @st
-@soft:
-  lda #3
-@st:
-  sta n_att
-  lda nmac_lo,y
-  sta nptr
-  lda nmac_hi,y
-  sta nptr+1
-  lda #0
-  sta n_pos
-  lda #1
-  sta n_on
+  jsr n_start
 @tri:
   ldx #0
 @t:
   lda tr_bit,x
   and at0
+  beq @tn
+  ldy tr_off,x
+  lda s_drum+5,y
   bne @tf
+@tn:
   inx
-  cpx #3
+  cpx #7
   bcc @t
   bcs @dmc
 @tf:
-  ldy tr_idx,x
-  lda tmac_lo,y
-  sta tptr
-  lda tmac_hi,y
-  sta tptr+1
-  lda #0
-  sta t_pos
   lda tr_lane,x
   sta t_lane
   lda d_used
   ora #2
   sta d_used
-  lda #1
-  sta t_on
+  jsr t_start
 @dmc:
   lda at0
   bpl @x
-  ldx #0                   ; sin acento: kick, con acento: snare
+  ldy #0                   ; un sample para el paso y otro para el acento
   lda at1
   bpl @k
-  inx
+  iny
 @k:
+  ldx s_drum+57,y
   lda #$0F
   sta $4015
+  lda #64                  ; por si el golpe anterior quedo cortado: el nivel no deriva
+  sta $4011
+  lda dmc_rate,x
+  clc
+  adc s_drum+62            ; afinacion: 8 = la suya
+  sec
+  sbc #8
+  bcs @r0
+  lda #0
+@r0:
+  cmp #16
+  bcc @r1
+  lda #15
+@r1:
   sta $4010
   lda dmc_addr,x
   sta $4012
@@ -383,6 +417,61 @@ drum_hit:
   lda #8
   sta dmc_t
 @x:
+  rts
+
+; Empieza el ruido de la fila con parametros en s_drum+Y. A = 0: sin acento. Conserva X
+n_start:
+  cmp #1
+  lda #3
+  bcc @st
+  lda #0
+@st:
+  sta n_att
+  stx at_note
+  ldx s_drum+1,y
+  lda nmac_lo,x
+  sta nptr
+  lda nmac_hi,x
+  sta nptr+1
+  lda s_drum+2,y
+  sta n_col
+  ldx s_drum+3,y
+  lda len_rate,x
+  sta n_rate
+  lda s_drum+4,y
+  asl a
+  asl a
+  asl a
+  asl a
+  sta n_lvl
+  lda #0
+  sta n_pos
+  sta n_acc
+  lda #1
+  sta n_on
+  ldx at_note
+  rts
+
+; Lo mismo con el triangle
+t_start:
+  stx at_note
+  ldx s_drum+5,y
+  lda tmac_lo,x
+  sta tptr
+  lda tmac_hi,x
+  sta tptr+1
+  ldx s_drum+6,y
+  lda pitch_mul,x
+  sta t_mul
+  ldx s_drum+7,y
+  lda len_rate,x
+  sta t_rate
+  lda #0
+  sta t_pos
+  sta t_acc
+  lda #1
+  sta t_on
+  ldx at_note
   rts
 
 ; C = 1 si todavia suena fuerte un crash. Conserva X e Y
@@ -412,8 +501,9 @@ drum_x:
   ldy x_lane,x
   lda #6
   sta led,y
-  lda x_nz,x               ; ruido
-  bmi @tone
+  ldy x_off,x
+  lda s_drum+1,y           ; ruido
+  beq @tone
   lda d_used
   cpx #0                   ; el crash va primero y le gana a un hat
   beq @cr
@@ -426,52 +516,30 @@ drum_x:
   and #1
   bne @tone
 @nz:
-  sty n_lane
+  lda x_lane,x
+  sta n_lane
   lda d_used
   ora #1
   sta d_used
   lda x_bit,x
   and at1
-  beq @soft
-  lda #0
-  beq @st
-@soft:
-  lda #3
-@st:
-  sta n_att
-  ldy x_nz,x
-  lda nmac_lo,y
-  sta nptr
-  lda nmac_hi,y
-  sta nptr+1
-  lda #0
-  sta n_pos
-  lda #1
-  sta n_on
+  jsr n_start
 @tone:
-  lda x_tr,x
-  bmi @next
-  tay
+  lda s_drum+5,y
+  beq @next
   lda d_used
   and #2
   bne @next
   lda d_used
   ora #2
   sta d_used
-  lda tmac_lo,y
-  sta tptr
-  lda tmac_hi,y
-  sta tptr+1
-  lda #0
-  sta t_pos
   lda x_lane,x
   sta t_lane
-  lda #1
-  sta t_on
+  jsr t_start
 @next:
   inx
   cpx #8
-  jne @l
+  bne @l
   rts
 
 ; ------------------------------------------------------------
@@ -920,8 +988,10 @@ drums_out:
 @one:
   lda #1
 @v:
+  ora n_lvl                ; volumen del sonido
+  tay
+  lda multab,y
   sta at0                  ; volumen del mixer
-  sty n_pos
   ldx n_lane
   cpx #LANE2
   bcs @m2
@@ -943,12 +1013,45 @@ drums_out:
   sta $400C
   ldy n_pos
   iny
+  lda (nptr),y             ; periodo, corrido por el color
+  and #$80
+  sta at0
   lda (nptr),y
+  and #15
+  clc
+  adc #8
+  sec
+  sbc n_col
+  bcs @c0
+  lda #0
+@c0:
+  cmp #16
+  bcc @c1
+  lda #15
+@c1:
+  ora at0
   sta $400E
-  iny
-  sty n_pos
   lda #$F8
   sta $400F
+  dey
+  lda n_acc                ; avanza segun el largo: con 8, una entrada por cuadro
+  clc
+  adc n_rate
+@ad:
+  cmp #32
+  bcc @ok
+  sbc #32
+  tax
+  iny
+  iny
+  lda (nptr),y
+  cmp #$FF
+  beq @ok
+  txa
+  jmp @ad
+@ok:
+  sta n_acc
+  sty n_pos
 @x:
   rts
 @end:
@@ -970,9 +1073,34 @@ voices_out:
   sta at0
   dey
   lda (tptr),y
+  sta at1
+  lda t_mul
+  cmp #64
+  beq @tp
+  jsr t_scale
+@tp:
+  ldy t_pos
+  lda t_acc
+  clc
+  adc t_rate
+@ta:
+  cmp #32
+  bcc @to
+  sbc #32
+  tax
   iny
   iny
+  iny
+  lda (tptr),y
+  dey
+  cmp #$FF
+  beq @to
+  txa
+  jmp @ta
+@to:
+  sta t_acc
   sty t_pos
+  lda at1
   sta $400A
   lda #$FF
   sta $4008
@@ -1030,4 +1158,49 @@ voices_out:
   sta lasthi+2
   sta $4007
 @x:
+  rts
+
+; at0:at1 (periodo, parte alta y baja) x A / 64, hasta 2047
+t_scale:
+  sta at_par
+  lda #0
+  sta tg_lo
+  sta tg_hi
+  sta at_inst
+  ldx #8
+@l:
+  asl tg_lo
+  rol tg_hi
+  rol at_inst
+  asl at_par
+  bcc @n
+  lda tg_lo
+  clc
+  adc at1
+  sta tg_lo
+  lda tg_hi
+  adc at0
+  sta tg_hi
+  bcc @n
+  inc at_inst
+@n:
+  dex
+  bne @l
+  ldx #2                   ; x 4: el resultado queda en los dos bytes de arriba
+@s:
+  asl tg_lo
+  rol tg_hi
+  rol at_inst
+  dex
+  bne @s
+  lda at_inst
+  cmp #8
+  bcc @ok
+  lda #$FF
+  sta tg_hi
+  lda #7
+@ok:
+  sta at0
+  lda tg_hi
+  sta at1
   rts

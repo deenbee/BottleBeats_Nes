@@ -1,5 +1,5 @@
 """Reproduce una demo entera en modo cancion y mide tempo, afinacion, balance y registros.
-Uso: python tests/test_audio.py 0..7 [salida.wav]    (variable REGION: Ntsc, Pal o Dendy)"""
+Uso: python tests/test_audio.py 0..16 [salida.wav]    (variable REGION: Ntsc, Pal o Dendy)"""
 import os
 import sys
 import wave
@@ -8,6 +8,7 @@ import numpy as np
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)),
                 os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")]
+import drums
 import songs
 from nes import REGION, ROM, SYM, Nes
 
@@ -75,7 +76,10 @@ lev = 64
 for f in range(start, n.t):
     for a, v in by.get(f, []):
         reg[a] = v
+        if a == 0x4011:
+            lev, dmc = v, None
         if a == 0x4015 and v & 16:
+            rate = drums.DMC_CLK[reg[0x4010] & 15]
             p, ln = reg[0x4012] * 64 + 0x4000, reg[0x4013] * 16 + 1
             b = np.unpackbits(np.frombuffer(prg[p:p + ln], np.uint8), bitorder="little")
             l = lev + np.cumsum(b.astype(int) * 4 - 2)
@@ -102,12 +106,12 @@ for f in range(start, n.t):
     out["noi"].append(s[((ph["noi"] + k * inc) % len(s)).astype(int)] * (reg[0x400C] & 15))
     ph["noi"] = (ph["noi"] + m * inc) % len(s)
     if dmc is not None:
-        q = np.minimum(dpos + k * CPU / 54 / FS, len(dmc) - 1).astype(int)
+        q = np.minimum(dpos + k * CPU / rate / FS, len(dmc) - 1).astype(int)
         out["dmc"].append(dmc[q])
-        dpos += m * CPU / 54 / FS
+        dpos += m * CPU / rate / FS
         lev = int(dmc[-1]) if dpos >= len(dmc) else int(dmc[q[-1]])
     else:
-        out["dmc"].append(np.full(m, 64))
+        out["dmc"].append(np.full(m, lev))
 o = {k: np.concatenate(v).astype(float) for k, v in out.items()}
 w = dict(pul1=0.00752, pul2=0.00752, tri=0.00851, noi=0.00494, dmc=0.00335)
 rms = {k: float(np.std(o[k]) * w[k]) for k in w}
